@@ -1,0 +1,2301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lady Sia Level Editor</title>
+<style>
+  :root { --bg:#14171d; --panel:#1c2028; --panel2:#232833; --line:#2f3644; --text:#dfe5f0; --dim:#8c97ab; --accent:#f2a33a; --accent2:#4ec9b0; --danger:#e5534b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  button, select, input { font: inherit; color: var(--text); }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
+  /* "Open ROM" is a <label for="file">: the browser opens the file chooser natively, no script click needed */
+  label.btn { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; user-select: none; white-space: nowrap; }
+  label.btn:hover, label.btn:focus-visible { border-color: var(--accent); outline: none; }
+  label.btn.primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
+  #file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+  #bootmsg { margin-top: 14px; text-align: left; }
+  /* tile editor */
+  .te { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: start; }
+  .te-left canvas#te-cv { display: block; border: 1px solid var(--line); cursor: crosshair; touch-action: none; margin: 6px 0 2px; image-rendering: pixelated; }
+  .te-left .row button, .te-right .row button { padding: 3px 8px; }
+  .te-left kbd { color: var(--dim); font-size: 10px; margin-left: 3px; }
+  .te-nav input { width: 64px; }
+  .te-pal { display: grid; grid-template-columns: repeat(4, 34px); gap: 4px; margin: 6px 0; }
+  .te-pal.big { grid-template-columns: repeat(16, 15px); gap: 1px; }
+  .te-pal .sw { height: 30px; border: 1px solid #000; border-radius: 3px; cursor: pointer; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 2px; }
+  .te-pal.big .sw { height: 15px; border-radius: 1px; border-color: #111; }
+  .te-pal .sw.t { background: repeating-conic-gradient(#3a3f4b 0 25%, #2a2e37 0 50%) 0 0 / 10px 10px; }
+  .te-pal.big .sw.t { background-size: 6px 6px; }
+  .te-pal .sw.sel { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
+  .te-right canvas { border: 1px solid var(--line); image-rendering: pixelated; }
+  .te-right .row { gap: 8px; }
+  .te-foot { position: sticky; bottom: -18px; background: var(--panel); padding: 8px 0 6px; margin-top: 8px; border-top: 1px solid var(--line); z-index: 2; }
+  #pane-tiles .row .toggle { padding: 3px 9px; }
+  #usedinfo { margin: 2px 0 6px; }
+  button.toggle.on { background: #3a3220; border-color: var(--accent); color: var(--accent); }
+  select, input[type=text], input[type=number] { background: #11141a; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  input[type=number] { width: 72px; }
+  #app { display: grid; grid-template-rows: 44px 1fr 24px; height: 100%; }
+  #top { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #top h1 { font-size: 15px; margin: 0 10px 0 0; color: var(--accent); letter-spacing: .3px; white-space: nowrap; }
+  #top .sp { flex: 1; }
+  #romname { color: var(--dim); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #main { display: grid; grid-template-columns: 214px 1fr 322px; min-height: 0; }
+  .side { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 10px; }
+  .side.right { border-right: 0; border-left: 1px solid var(--line); padding: 0; display: flex; flex-direction: column; }
+  .side h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+  .side h3:first-child { margin-top: 0; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .tools button { text-align: left; padding: 5px 8px; }
+  .tools button kbd { float: right; color: var(--dim); font-size: 11px; }
+  .tools button.on { background: #3a3220; border-color: var(--accent); color: var(--accent); }
+  .hint { color: var(--dim); font-size: 12px; }
+  #stagesel { width: 100%; }
+  #layers { display: flex; gap: 4px; flex-wrap: wrap; }
+  #layers button.on { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+  #view { position: relative; overflow: auto; background: #0e1015; min-width: 0; min-height: 0; }
+  #cv { position: sticky; top: 0; left: 0; display: block; }
+  #spacer { position: absolute; top: 0; left: 0; pointer-events: none; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); }
+  #empty .box { max-width: 460px; border: 2px dashed var(--line); border-radius: 14px; padding: 34px 30px; }
+  #empty h2 { color: var(--text); margin: 0 0 8px; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; border-radius: 0; padding: 9px 4px; background: transparent; color: var(--dim); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .pane { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: none; }
+  .pane.on { display: block; }
+  #sheetwrap { border: 1px solid var(--line); background: #0e1015; overflow: auto; max-height: 56vh; }
+  #sheet { display: block; cursor: pointer; image-rendering: pixelated; }
+  #brushprev { width: 64px; height: 64px; image-rendering: pixelated; border: 1px solid var(--line); background: #0e1015; }
+  #objlist { border: 1px solid var(--line); border-radius: 5px; max-height: 240px; overflow: auto; background: #11141a; }
+  #objlist div { padding: 3px 8px; cursor: pointer; display: flex; gap: 8px; white-space: nowrap; }
+  #objlist div:hover { background: #1c2230; }
+  #objlist div.sel { background: #3a3220; color: var(--accent); }
+  #objlist div span.d { color: var(--dim); margin-left: auto; }
+  .field { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; margin: 4px 0; }
+  .field label { color: var(--dim); }
+  .field input[type=text] { width: 100%; font-family: Consolas, monospace; }
+  #status { display: flex; gap: 18px; align-items: center; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; }
+  #status .msg { color: var(--accent2); }
+  #status .warn { color: var(--danger); }
+  #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #dlg .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; max-width: 640px; max-height: 80vh; overflow: auto; }
+  #dlg h2 { margin: 0 0 10px; color: var(--accent); }
+  #dlg pre { white-space: pre-wrap; font: 12px/1.45 Consolas, monospace; background: #11141a; padding: 8px 10px; border-radius: 6px; }
+  #dlg li { margin: 3px 0; }
+  .chip { display: inline-block; padding: 1px 6px; border-radius: 9px; background: #2a3140; color: var(--dim); font-size: 11px; }
+  .warnbox { border: 1px solid #6b4a1c; background: #2a2114; color: #f0c27a; padding: 6px 8px; border-radius: 6px; font-size: 12px; margin: 6px 0; }
+  a { color: var(--accent2); }
+  #clsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 5px; max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; padding: 5px; background: #11141a; margin: 6px 0; }
+  #clsgrid .c { position: relative; height: 58px; border: 1px solid var(--line); border-radius: 5px; background: #0e1015; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #clsgrid .c:hover { border-color: var(--accent2); }
+  #clsgrid .c.sel { border-color: var(--accent); background: #3a3220; }
+  #clsgrid .c canvas { max-width: 52px; max-height: 52px; image-rendering: pixelated; }
+  #clsgrid .c .n { position: absolute; right: 2px; bottom: 1px; font-size: 10px; color: var(--dim); text-shadow: 0 0 3px #000; }
+  #clsgrid .c .q { color: var(--dim); font-size: 10px; text-align: center; padding: 2px; word-break: break-all; }
+  #stgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; max-height: 64vh; overflow: auto; padding: 2px; }
+  #stgrid .s { border: 1px solid var(--line); border-radius: 7px; background: #11141a; cursor: pointer; padding: 6px; }
+  #stgrid .s:hover { border-color: var(--accent); }
+  #stgrid .s canvas { width: 100%; height: 96px; object-fit: contain; background: #0e1015; border-radius: 4px; display: block; image-rendering: auto; }
+  #stgrid .s div { font-size: 12px; margin-top: 4px; }
+  #stgrid .s .d { color: var(--dim); font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <h1>Lady Sia Level Editor</h1>
+    <label id="btnOpen" class="btn primary" for="file" tabindex="0" role="button">Open ROM…</label>
+    <input type="file" id="file" accept=".gba,.bin,application/octet-stream" tabindex="-1">
+    <span id="romname">no ROM loaded</span>
+    <span class="sp"></span>
+    <button id="btnUndo" disabled title="Ctrl+Z">Undo</button>
+    <button id="btnRedo" disabled title="Ctrl+Y">Redo</button>
+    <button id="btnSave" class="primary" disabled>Save ROM…</button>
+    <button id="btnHelp">Help</button>
+  </div>
+  <div id="main">
+    <div class="side" id="left">
+      <h3>Stage</h3>
+      <select id="stagesel"></select>
+      <div class="row"><button id="btnBrowse" style="width:100%">Browse stages visually…</button></div>
+      <div id="stageinfo"></div>
+      <h3>Layer</h3>
+      <div id="layers"></div>
+      <div class="hint" id="layerinfo" style="margin-top:6px"></div>
+      <div class="row"><button id="btnStart" style="width:100%" disabled title="Select the player start and scroll to it (press again for the next one)">Player start</button></div>
+      <h3>Tools</h3>
+      <div class="tools" id="tools">
+        <button data-tool="objects" title="Select and move objects">Objects <kbd>V</kbd></button>
+        <button data-tool="pencil" title="Paint tiles">Pencil <kbd>B</kbd></button>
+        <button data-tool="eraser" title="Erase tiles">Eraser <kbd>E</kbd></button>
+        <button data-tool="rect" title="Filled rectangle of the brush tile">Rectangle <kbd>R</kbd></button>
+        <button data-tool="fill" title="Flood fill with the brush tile">Fill <kbd>G</kbd></button>
+        <button data-tool="pick" title="Pick tile under cursor (also Alt+click)">Pick <kbd>I</kbd></button>
+        <button data-tool="marquee" title="Select a map region to copy">Select <kbd>M</kbd></button>
+        <button data-tool="place" title="Place a new object">Add obj <kbd>O</kbd></button>
+      </div>
+      <h3>View</h3>
+      <div class="row"><label>Zoom</label>
+        <button id="zoomOut">−</button><span id="zoomlbl" style="min-width:34px;text-align:center">2×</span><button id="zoomIn">+</button></div>
+      <div class="row"><button class="toggle on" id="tgObjs">Objects</button><button class="toggle" id="tgCol">Collision</button></div>
+      <div class="row"><button class="toggle" id="tgGrid">Tile grid</button><button class="toggle" id="tgScreen">Screen grid</button></div>
+      <div class="row"><button class="toggle on" id="tgSprites">Sprites</button><button class="toggle on" id="tgLabels">Labels</button></div>
+      <h3>Clipboard</h3>
+      <div class="hint">Select a region (<b>M</b>), <b>Ctrl+C</b> to copy, <b>Ctrl+V</b> to paste — click to stamp, <b>Esc</b> to stop. <b>Ctrl+X</b> cuts.</div>
+      <h3>Navigation</h3>
+      <div class="hint">Scroll wheel pans · <b>Ctrl</b>+wheel zooms · hold <b>Space</b> and drag, or middle-drag, to pan.</div>
+    </div>
+    <div id="view">
+      <canvas id="cv"></canvas>
+      <div id="spacer"></div>
+      <div id="empty"><div class="box"><h2>Open your Lady Sia ROM</h2>
+        <p><label class="btn primary" for="file">Choose a ROM file…</label></p>
+        <p>Choose a Lady Sia .gba file (the original or any of your modded versions) — or just <b>drag the file onto this window</b>.<br><br>
+        Your ROM never leaves this computer — everything happens in this page. Edits are saved to a <b>new</b> .gba file; the original is never touched.</p>
+        <div id="bootmsg" class="warnbox">The editor's script has not started. If this message stays, JavaScript is not running for this page (a script-blocking extension or security setting, or the page was opened from inside a zip/preview instead of from the folder).</div></div></div>
+    </div>
+    <div class="side right" id="right">
+      <div class="tabs"><button data-pane="tiles" class="on">Tiles</button><button data-pane="objects">Objects</button><button data-pane="info">Level</button></div>
+      <div class="pane on" id="pane-tiles">
+        <div class="row"><canvas id="brushprev" width="8" height="8"></canvas>
+          <div style="flex:1"><div id="brushinfo" class="hint">No brush</div>
+          <div class="row"><label>Palette</label><select id="bank"></select></div>
+          <div class="row"><button class="toggle" id="flipH">Flip H</button><button class="toggle" id="flipV">Flip V</button></div></div></div>
+        <div class="row"><button class="toggle" id="tgUsed" title="Dim the tiles this level never uses and outline the ones it does (U)">Highlight used tiles</button><button id="btnEditTile" title="Edit the pixels of the selected tile (T, or double-click a tile)">Edit tile…</button></div>
+        <div id="usedinfo" class="hint"></div>
+        <div id="tileinfo" class="hint" style="margin:6px 0">Click a tile to use it as the brush. Double-click to edit it.</div>
+        <div id="sheetwrap"><canvas id="sheet"></canvas></div>
+      </div>
+      <div class="pane" id="pane-objects">
+        <div class="row"><input type="text" id="objfilter" placeholder="filter by class / name" style="flex:1"><span class="chip" id="objcount"></span></div>
+        <div id="objlist"></div>
+        <h3 style="margin-top:12px">Selected object</h3>
+        <div id="inspector" class="hint">Nothing selected. Click an object on the map or in the list.</div>
+        <h3>Add object</h3>
+        <input type="text" id="clsfilter" placeholder="search classes (name or address)" style="width:100%">
+        <div id="clsgrid"></div>
+        <div class="row"><button id="btnPlace">Place on map…</button><button id="btnDup" disabled>Duplicate</button><button id="btnDel" disabled>Delete</button></div>
+        <div class="hint">New objects start as a copy of the first existing object of that class (so its settings are sensible). Max 196 objects per stage.</div>
+      </div>
+      <div class="pane" id="pane-info">
+        <div id="infobody" class="hint">Load a ROM first.</div>
+      </div>
+    </div>
+  </div>
+  <div id="status"><span id="st-pos">–</span><span id="st-tile"></span><span class="msg" id="st-msg"></span><span style="flex:1"></span><span id="st-free"></span></div>
+</div>
+<div id="dlg"><div class="card" id="dlgcard"></div></div>
+
+<script>
+/* Never fail silently: show any script error where the user can see it. */
+window.__bootOk = false;
+function __showErr(text) {
+  var b = document.getElementById('bootmsg'), m = document.getElementById('st-msg');
+  if (!window.__bootOk && b) { b.style.display = 'block'; b.textContent = 'The editor hit a script error and could not start: ' + text; }
+  else if (m) { m.textContent = 'Script error: ' + text; m.className = 'warn'; }
+}
+window.addEventListener('error', function (e) { __showErr((e.message || 'unknown') + (e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : '')); });
+window.addEventListener('unhandledrejection', function (e) { __showErr(String(e.reason && e.reason.message || e.reason)); });
+</script>
+<script>
+/* rar20.js */
+// RAR 2.0 style compression used by Lady Sia (GBA) for level data.
+// Blob layout: u32 uncompressedSize, u32 compressedSize, bit stream (MSB first).
+// Decoder = port of the game's routine (ROM 0x0802E168) / unrar's unpack20.
+(function (root) {
+  'use strict';
+  const NC = 298, DC = 48, RC = 28, BC = 19, MC = 257;
+  const LDecode = [0,1,2,3,4,5,6,7,8,10,12,14,16,20,24,28,32,40,48,56,64,80,96,112,128,160,192,224];
+  const LBits   = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5];
+  const DDecode = [0,1,2,3,4,6,8,12,16,24,32,48,64,96,128,192,256,384,512,768,1024,1536,2048,3072,4096,6144,8192,12288,16384,24576,32768,49152,65536,98304,131072,196608,262144,327680,393216,458752,524288,589824,655360,720896,786432,851968,917504,983040];
+  const DBits   = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15,16,16,16,16,16,16,16,16,16,16,16,16,16,16];
+  const SDDecode = [0,4,8,16,32,64,128,192];
+  const SDBits   = [2,2,3,4,5,6,6,6];
+
+  function makeTable(len, off, size) {
+    const t = { len: new Uint32Array(16), pos: new Uint32Array(16), num: new Uint16Array(size), max: size };
+    const cnt = new Int32Array(16), tmp = new Int32Array(16);
+    for (let i = 0; i < size; i++) cnt[len[off + i] & 15]++;
+    cnt[0] = 0;
+    let N = 0;
+    for (let i = 1; i < 16; i++) {
+      N = 2 * (N + cnt[i]);
+      let M = N * Math.pow(2, 15 - i); if (M > 0xFFFF) M = 0xFFFF;
+      t.len[i] = M;
+      tmp[i] = t.pos[i] = t.pos[i - 1] + cnt[i - 1];
+    }
+    for (let i = 0; i < size; i++) { const l = len[off + i] & 15; if (l) t.num[tmp[l]++] = i; }
+    return t;
+  }
+
+  function decode(src, off) {
+    const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+    const outSize = dv.getUint32(off, true), compSize = dv.getUint32(off + 4, true);
+    const start = off + 8, endIn = start + compSize;
+    const out = new Uint8Array(outSize);
+    let bp = start, bit = 0;
+    const byteAt = (i) => (i < src.length ? src[i] : 0);
+    const getbits = () => (((byteAt(bp) << 16) | (byteAt(bp + 1) << 8) | byteAt(bp + 2)) >>> (8 - bit)) & 0xFFFF;
+    const addbits = (n) => { n += bit; bp += n >> 3; bit = n & 7; };
+    const decNum = (t) => {
+      const bf = getbits() & 0xFFFE;
+      let b = 1;
+      while (b < 15 && bf >= t.len[b]) b++;
+      addbits(b);
+      let n = t.pos[b] + ((bf - t.len[b - 1]) >>> (16 - b));
+      if (n >= t.max) n = 0;
+      return t.num[n];
+    };
+    let audio = false, channels = 1, curCh = 0, chDelta = 0;
+    const oldTable = new Uint8Array(MC * 4), table = new Uint8Array(MC * 4);
+    let LD, DD, RD, BD; const MD = [];
+    const AV = []; for (let i = 0; i < 4; i++) AV.push({ K1:0,K2:0,K3:0,K4:0,K5:0,D1:0,D2:0,D3:0,D4:0,lastDelta:0,dif:new Int32Array(11),byteCount:0,lastChar:0 });
+
+    function readTables() {
+      const bf = getbits();
+      audio = (bf & 0x8000) !== 0;
+      if (!(bf & 0x4000)) oldTable.fill(0);
+      addbits(2);
+      let tableSize;
+      if (audio) { channels = ((bf >> 12) & 3) + 1; if (curCh >= channels) curCh = 0; addbits(2); tableSize = MC * channels; }
+      else tableSize = NC + DC + RC;
+      const bl = new Uint8Array(BC);
+      for (let i = 0; i < BC; i++) { bl[i] = getbits() >> 12; addbits(4); }
+      BD = makeTable(bl, 0, BC);
+      let i = 0;
+      while (i < tableSize) {
+        const n = decNum(BD);
+        if (n < 16) { table[i] = (n + oldTable[i]) & 15; i++; }
+        else if (n === 16) { let c = (getbits() >> 14) + 3; addbits(2); while (c-- > 0 && i < tableSize) { table[i] = table[i - 1]; i++; } }
+        else {
+          let c; if (n === 17) { c = (getbits() >> 13) + 3; addbits(3); } else { c = (getbits() >> 9) + 11; addbits(7); }
+          while (c-- > 0 && i < tableSize) table[i++] = 0;
+        }
+      }
+      if (audio) { for (let c = 0; c < channels; c++) MD[c] = makeTable(table, c * MC, MC); }
+      else { LD = makeTable(table, 0, NC); DD = makeTable(table, NC, DC); RD = makeTable(table, NC + DC, RC); }
+      oldTable.set(table);
+    }
+
+    function decodeAudio(delta) {
+      const V = AV[curCh];
+      V.byteCount++;
+      V.D4 = V.D3; V.D3 = V.D2; V.D2 = V.lastDelta - V.D1; V.D1 = V.lastDelta;
+      let pch = 8 * V.lastChar + V.K1 * V.D1 + V.K2 * V.D2 + V.K3 * V.D3 + V.K4 * V.D4 + V.K5 * chDelta;
+      pch = (pch >> 3) & 0xFF;
+      const ch = (pch - delta) | 0;
+      const d = ((delta << 24) >> 24) << 3;
+      const D = V.dif;
+      D[0] += Math.abs(d); D[1] += Math.abs(d - V.D1); D[2] += Math.abs(d + V.D1);
+      D[3] += Math.abs(d - V.D2); D[4] += Math.abs(d + V.D2); D[5] += Math.abs(d - V.D3); D[6] += Math.abs(d + V.D3);
+      D[7] += Math.abs(d - V.D4); D[8] += Math.abs(d + V.D4); D[9] += Math.abs(d - chDelta); D[10] += Math.abs(d + chDelta);
+      chDelta = V.lastDelta = ((ch - V.lastChar) << 24) >> 24;
+      V.lastChar = ch;
+      if ((V.byteCount & 0x1F) === 0) {
+        let minD = D[0], n = 0; D[0] = 0;
+        for (let j = 1; j < 11; j++) { if (D[j] < minD) { minD = D[j]; n = j; } D[j] = 0; }
+        switch (n) {
+          case 1: if (V.K1 >= -16) V.K1--; break; case 2: if (V.K1 < 16) V.K1++; break;
+          case 3: if (V.K2 >= -16) V.K2--; break; case 4: if (V.K2 < 16) V.K2++; break;
+          case 5: if (V.K3 >= -16) V.K3--; break; case 6: if (V.K3 < 16) V.K3++; break;
+          case 7: if (V.K4 >= -16) V.K4--; break; case 8: if (V.K4 < 16) V.K4++; break;
+          case 9: if (V.K5 >= -16) V.K5--; break; case 10: if (V.K5 < 16) V.K5++; break;
+        }
+      }
+      return ch & 0xFF;
+    }
+
+    let op = 0, lastDist = 0, lastLen = 0, oldDistPtr = 0; const oldDist = [0,0,0,0];
+    const copy = (len, dist) => {
+      lastDist = oldDist[oldDistPtr++ & 3] = dist; lastLen = len;
+      for (let k = 0; k < len && op < outSize; k++, op++) out[op] = op - dist >= 0 ? out[op - dist] : 0;
+    };
+    readTables();
+    while (op < outSize) {
+      if (bp > endIn + 8) break;
+      if (audio) {
+        const n = decNum(MD[curCh]);
+        if (n === 256) { readTables(); continue; }
+        out[op++] = decodeAudio(n);
+        if (++curCh === channels) curCh = 0;
+        continue;
+      }
+      let n = decNum(LD);
+      if (n < 256) { out[op++] = n; continue; }
+      if (n > 269) {
+        n -= 270;
+        let len = LDecode[n] + 3, b = LBits[n];
+        if (b) { len += getbits() >> (16 - b); addbits(b); }
+        const dn = decNum(DD);
+        let dist = DDecode[dn] + 1; b = DBits[dn];
+        if (b) { dist += getbits() >> (16 - b); addbits(b); }
+        if (dist >= 0x2000) { len++; if (dist >= 0x40000) len++; }
+        copy(len, dist); continue;
+      }
+      if (n === 269) { readTables(); continue; }
+      if (n === 256) { copy(lastLen, lastDist); continue; }
+      if (n < 261) {
+        const dist = oldDist[(oldDistPtr - (n - 256)) & 3];
+        const ln = decNum(RD);
+        let len = LDecode[ln] + 2, b = LBits[ln];
+        if (b) { len += getbits() >> (16 - b); addbits(b); }
+        if (dist >= 0x101) { len++; if (dist >= 0x2000) { len++; if (dist >= 0x40000) len++; } }
+        copy(len, dist); continue;
+      }
+      n -= 261;
+      let dist = SDDecode[n] + 1; const b = SDBits[n];
+      if (b) { dist += getbits() >> (16 - b); addbits(b); }
+      copy(2, dist);
+    }
+    return { data: out, compSize, end: start + compSize };
+  }
+
+  // ---------- Encoder (non-audio blocks, LZ matches with distance < 0x2000) ----------
+  function huffLengths(freq, maxLen) {
+    const n = freq.length; const len = new Uint8Array(n);
+    let f = Array.from(freq);
+    for (;;) {
+      const nodes = [];
+      for (let i = 0; i < n; i++) if (f[i] > 0) nodes.push({ w: f[i], s: i });
+      if (nodes.length === 0) return len;
+      if (nodes.length === 1) { len[nodes[0].s] = 1; return len; }
+      // simple Huffman via sorted array merge
+      let q = nodes.slice().sort((a, b) => a.w - b.w || a.s - b.s);
+      const parent = new Map(); const items = q.map((x) => ({ w: x.w, ch: null, s: x.s }));
+      let list = items.slice();
+      while (list.length > 1) {
+        list.sort((a, b) => a.w - b.w);
+        const a = list.shift(), b = list.shift();
+        list.push({ w: a.w + b.w, ch: [a, b] });
+      }
+      const walk = (nd, d) => { if (nd.ch) { walk(nd.ch[0], d + 1); walk(nd.ch[1], d + 1); } else len[nd.s] = d; };
+      len.fill(0); walk(list[0], 0);
+      let mx = 0; for (let i = 0; i < n; i++) if (len[i] > mx) mx = len[i];
+      if (mx <= maxLen) return len;
+      f = f.map((x) => (x > 0 ? Math.max(1, (x + 1) >> 1) : 0));
+    }
+  }
+  function canonCodes(len) {
+    const n = len.length, cnt = new Int32Array(17);
+    for (let i = 0; i < n; i++) cnt[len[i]]++; cnt[0] = 0;
+    const start = new Int32Array(17); let c = 0;
+    for (let l = 1; l <= 16; l++) { start[l] = c; c = 2 * (c + cnt[l]); }
+    const code = new Int32Array(n);
+    const nxt = Int32Array.from(start);
+    for (let i = 0; i < n; i++) if (len[i]) code[i] = nxt[len[i]]++;
+    return code;
+  }
+  class BitW {
+    constructor() { this.b = []; this.acc = 0; this.n = 0; }
+    put(v, nb) { for (let i = nb - 1; i >= 0; i--) { this.acc = (this.acc << 1) | ((v >> i) & 1); if (++this.n === 8) { this.b.push(this.acc); this.acc = 0; this.n = 0; } } }
+    done() { if (this.n) { this.b.push(this.acc << (8 - this.n)); this.acc = 0; this.n = 0; } return Uint8Array.from(this.b); }
+  }
+  // ---- cost-aware LZ parser + emitter -------------------------------------------------------------
+  // Token kinds: LIT, LAST (sym 256), REP k (257..260 + RD length), SHORT (261..268, len 2), LONG (270+ with DD distance)
+  const LIT = 0, LAST = 1, REP = 2, SHORT = 3, LONG = 4;
+  const adjRep = (d) => (d >= 0x101 ? 1 : 0) + (d >= 0x2000 ? 1 : 0) + (d >= 0x40000 ? 1 : 0);
+  const adjLong = (d) => (d >= 0x2000 ? 1 : 0) + (d >= 0x40000 ? 1 : 0);
+  function symFor(table, raw) { let x = 0; while (x + 1 < table.length && table[x + 1] <= raw) x++; return x; } // table = LDecode
+  function distSym(d) { const v = d - 1; let x = 0; while (x + 1 < 48 && DDecode[x + 1] <= v) x++; return x; }
+  function shortSym(d) { const v = d - 1; let x = 0; while (x + 1 < 8 && SDDecode[x + 1] <= v) x++; return x; }
+  const shortOk = (d) => d >= 1 && d - 1 <= SDDecode[7] + (1 << SDBits[7]) - 1;
+
+  function parse(data, C, tries0) {
+    const n = data.length, toks = [];
+    const lit = (b) => (C ? C.ld[b] : 7), ldc = (s) => (C ? C.ld[s] : 9), ddc = (s) => (C ? C.dd[s] : 6), rdc = (s) => (C ? C.rd[s] : 6);
+    const HB = 16, head = new Int32Array(1 << HB).fill(-1), prev = new Int32Array(Math.max(n, 1)).fill(-1);
+    const hash = (i) => (((data[i] << 8) ^ (data[i + 1] << 4) ^ data[i + 2] * 31) & ((1 << HB) - 1));
+    let inserted = 0;
+    const insertUpTo = (end) => { for (; inserted < end; inserted++) { const i = inserted; if (i + 2 < n) { const h = hash(i); prev[i] = head[h]; head[h] = i; } } };
+    const od = [0, 0, 0, 0]; let optr = 0, lastDist = 0, lastLen = 0;
+    const matchLen = (i, d, mx) => { let l = 0; while (l < mx && data[i - d + l] === data[i + l]) l++; return l; };
+
+    function best(i) { // best option at position i: {len, cost, kind, ...} with savings = literals cost - cost
+      if (i >= n) return null;
+      const maxL = Math.min(257, n - i); let res = null;
+      const consider = (kind, len, cost, extra) => {
+        if (len < 2) return; let lc = 0; for (let k = 0; k < len; k++) lc += lit(data[i + k]);
+        const sav = lc - cost; if (sav > 0 && (!res || sav > res.sav)) res = { kind, len, cost, sav, ...extra };
+      };
+      const tried = new Set();
+      const tryDist = (d, rep) => {
+        if (d < 1 || d > i || tried.has(d)) return; tried.add(d);
+        const L = matchLen(i, d, maxL); if (L < 2) return;
+        // LAST: same distance and length as the previous match
+        if (d === lastDist && L >= lastLen && lastLen >= 2) consider(LAST, lastLen, ldc(256), { dist: d });
+        // REP: one of the last four distances
+        for (let k = 1; k <= 4; k++) if (od[(optr - k) & 3] === d) {
+          const a = adjRep(d); let l = Math.min(L, 255 + 2 + a); if (l >= 2 + a) { const raw = l - 2 - a, s = symFor(LDecode, raw); consider(REP, l, ldc(256 + k) + rdc(s) + LBits[s], { dist: d, k, s, raw }); }
+          break;
+        }
+        // SHORT: length 2, small distance
+        if (shortOk(d)) { const x = shortSym(d); consider(SHORT, 2, ldc(261 + x) + SDBits[x], { dist: d, x }); }
+        // LONG
+        const a = adjLong(d); let l = Math.min(L, 255 + 3 + a);
+        if (l >= 3 + a) { const raw = l - 3 - a, s = symFor(LDecode, raw), ds = distSym(d); consider(LONG, l, ldc(270 + s) + LBits[s] + ddc(ds) + DBits[ds], { dist: d, s, ds, raw }); }
+      };
+      for (let k = 1; k <= 4; k++) tryDist(od[(optr - k) & 3], true);
+      if (i + 2 < n) { let p = head[hash(i)], tries = tries0 || 160; while (p >= 0 && tries-- > 0) { tryDist(i - p, false); p = prev[p]; } }
+      return res;
+    }
+
+    let i = 0;
+    while (i < n) {
+      insertUpTo(i);
+      let b = best(i);
+      if (b && i + 1 < n) { // lazy matching: is starting one byte later clearly better?
+        insertUpTo(i + 1); const b2 = best(i + 1);
+        if (b2 && b2.sav > b.sav + lit(data[i]) + 0.5) b = null;
+      }
+      if (!b) { toks.push({ k: LIT, v: data[i] }); i++; continue; }
+      toks.push(b); i += b.len;
+      lastDist = od[optr++ & 3] = b.dist; lastLen = b.len;
+    }
+    return toks;
+  }
+
+  function encode(data, effort) {
+    const size = data.length; let C = null, bestOut = null; const iters = effort ? 6 : 3, tries = effort ? 1500 : 160;
+    const cnt = (toks) => {
+      const fLD = new Array(NC).fill(0), fDD = new Array(DC).fill(0), fRD = new Array(RC).fill(0);
+      for (const t of toks) {
+        if (t.kind === undefined) fLD[t.v]++;
+        else if (t.kind === LAST) fLD[256]++;
+        else if (t.kind === REP) { fLD[256 + t.k]++; fRD[t.s]++; }
+        else if (t.kind === SHORT) fLD[261 + t.x]++;
+        else { fLD[270 + t.s]++; fDD[t.ds]++; }
+      }
+      return [fLD, fDD, fRD];
+    };
+    for (let iter = 0; iter < iters; iter++) {
+      const toks0 = parse(data, C, tries);
+      const toks = toks0.map((t) => (t.k === LIT ? { v: t.v } : t));
+      const [fLD, fDD, fRD] = cnt(toks);
+      const lLD = huffLengths(fLD, 15), lDD = huffLengths(fDD, 15), lRD = huffLengths(fRD, 15);
+      const out = emit(size, toks, lLD, lDD, lRD);
+      if (!bestOut || out.length < bestOut.length) bestOut = out;
+      const mk = (l, unused) => Array.from(l, (v) => (v ? v : unused));
+      C = { ld: mk(lLD, 13), dd: mk(lDD, 12), rd: mk(lRD, 12) };
+    }
+    return bestOut;
+  }
+
+  function emit(size, toks, lLD, lDD, lRD) {
+    const all = new Uint8Array(NC + DC + RC); all.set(lLD, 0); all.set(lDD, NC); all.set(lRD, NC + DC);
+    const tsyms = [];
+    for (let k = 0; k < all.length;) {
+      if (all[k] === 0) {
+        let r = 1; while (k + r < all.length && all[k + r] === 0) r++;
+        if (r >= 11) { const c = Math.min(r, 138); tsyms.push({ s: 18, x: c - 11, nb: 7 }); k += c; continue; }
+        if (r >= 3) { const c = Math.min(r, 10); tsyms.push({ s: 17, x: c - 3, nb: 3 }); k += c; continue; }
+      } else if (k > 0 && all[k] === all[k - 1]) {
+        let r = 1; while (k + r < all.length && all[k + r] === all[k] && r < 6) r++;
+        if (r >= 3) { tsyms.push({ s: 16, x: r - 3, nb: 2 }); k += r; continue; }
+      }
+      tsyms.push({ s: all[k], x: 0, nb: 0 }); k++;
+    }
+    const fBD = new Array(BC).fill(0); for (const t of tsyms) fBD[t.s]++;
+    const lBD = huffLengths(fBD, 15), cBD = canonCodes(lBD);
+    const w = new BitW();
+    w.put(0, 2); // block header: non-audio, tables reset (decoder consumes 2 bits)
+    for (let k = 0; k < BC; k++) w.put(lBD[k], 4);
+    for (const t of tsyms) { w.put(cBD[t.s], lBD[t.s]); if (t.nb) w.put(t.x, t.nb); }
+    const cLD = canonCodes(lLD), cDD = canonCodes(lDD), cRD = canonCodes(lRD);
+    for (const t of toks) {
+      if (t.kind === undefined) w.put(cLD[t.v], lLD[t.v]);
+      else if (t.kind === LAST) w.put(cLD[256], lLD[256]);
+      else if (t.kind === REP) { w.put(cLD[256 + t.k], lLD[256 + t.k]); w.put(cRD[t.s], lRD[t.s]); if (LBits[t.s]) w.put(t.raw - LDecode[t.s], LBits[t.s]); }
+      else if (t.kind === SHORT) { w.put(cLD[261 + t.x], lLD[261 + t.x]); if (SDBits[t.x]) w.put(t.dist - 1 - SDDecode[t.x], SDBits[t.x]); }
+      else {
+        w.put(cLD[270 + t.s], lLD[270 + t.s]); if (LBits[t.s]) w.put(t.raw - LDecode[t.s], LBits[t.s]);
+        w.put(cDD[t.ds], lDD[t.ds]); if (DBits[t.ds]) w.put(t.dist - 1 - DDecode[t.ds], DBits[t.ds]);
+      }
+    }
+    const body = w.done();
+    const out = new Uint8Array(8 + body.length); const dv = new DataView(out.buffer);
+    dv.setUint32(0, size, true); dv.setUint32(4, body.length, true); out.set(body, 8);
+    return out;
+  }
+
+
+  root.Rar20 = { decode, encode: encode };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+</script>
+<script>
+/* game.js */
+// Lady Sia (GBA) level data model: parse stages, layers, tiles, palettes, object rows.
+(function (root) {
+  'use strict';
+  const BASE = 0x08000000;
+  const STAGE_TABLE = 0x351FE8;
+  const NUM_STAGES = 0x41;
+
+  class Rom {
+    constructor(bytes) { this.b = bytes; this.dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); }
+    u8(o) { return this.b[o]; }
+    u16(o) { return this.dv.getUint16(o, true); }
+    s16(o) { return this.dv.getInt16(o, true); }
+    u32(o) { return this.dv.getUint32(o, true); }
+    // read a pointer field; returns ROM offset or -1 when not a ROM pointer
+    ptr(o) { const v = this.u32(o); return (v >>> 24) === 8 || (v >>> 24) === 9 ? (v - BASE) : -1; }
+  }
+
+  function bgr555(v) { return [((v & 31) * 255 / 31) | 0, (((v >> 5) & 31) * 255 / 31) | 0, (((v >> 10) & 31) * 255 / 31) | 0]; }
+
+  // Stage names for the pick list (stage ids from my notes / table)
+  const STAGE_NAMES = {
+    0x10: 'Level 1 - Jail (start)', 0x11: 'Level 1 - Jail / castle outdoors', 0x12: 'Level 1 - Jail (end)',
+    0x13: 'Level 2 (a)', 0x14: 'Level 2 (b)', 0x15: 'Level 2 (c)',
+    0x16: 'Level 3 (a)', 0x17: 'Airport (a)', 0x18: 'Airport (b)', 0x19: 'Airport (c)',
+    0x24: 'Snowy Mountain boss (walrus)', 0x28: 'Gremlins Machine', 0x2B: 'Fox Lady boss', 0x30: "T'soa Camp", 0x32: 'Onimen fight 1',
+  };
+  const stageName = (id) => '0x' + id.toString(16).toUpperCase().padStart(2, '0') + (STAGE_NAMES[id] ? '  ' + STAGE_NAMES[id] : '');
+
+  function readStages(rom) {
+    const list = [];
+    for (let id = 0; id < NUM_STAGES; id++) {
+      const e = STAGE_TABLE + 12 * id;
+      const descOff = rom.ptr(e);
+      if (descOff < 0) continue;
+      const nGroups = rom.u16(descOff + 0x10);
+      const groupsOff = rom.ptr(descOff);
+      if (groupsOff < 0 || nGroups === 0 || nGroups > 8) continue;
+      let hasMap = false;
+      for (let g = 0; g < nGroups; g++) if (rom.ptr(groupsOff + 0x20 * g) >= 0) hasMap = true;
+      if (!hasMap) continue;
+      list.push({ id, descOff, groupsOff, nGroups, world: rom.u32(e + 4), kind: rom.u32(e + 8) });
+    }
+    return list;
+  }
+
+  // Decode one layer's static data from its layer header
+  function readLayer(rom, hdrOff, cache) {
+    if (cache && cache[hdrOff]) return cache[hdrOff];
+    const L = { hdrOff };
+    L.p = [0, 4, 8, 12].map((i) => rom.ptr(hdrOff + i));
+    L.width = rom.u16(hdrOff + 0x10); L.height = rom.u16(hdrOff + 0x12);
+    L.tileCount = rom.u16(hdrOff + 0x14); L.animCount = rom.u8(hdrOff + 0x16); L.animLen = rom.u8(hdrOff + 0x17);
+    L.flagsWord = rom.u32(hdrOff + 0x18);
+    const tiles = Rar20.decode(rom.b, L.p[0]);
+    L.tileBytes = tiles.data; L.p0End = tiles.end;
+    L.bpp = tiles.data.length / Math.max(1, L.tileCount) >= 63 ? 8 : 4;
+    const rows = Rar20.decode(rom.b, L.p[1]);
+    L.rowsEnd = rows.end; L.rowsBytes = rows.data;
+    // rows block = [height u16 row lengths][1 extra u16][row data...]  (the game skips (h+1) u16 before the first row)
+    const dv = new DataView(rows.data.buffer, rows.data.byteOffset, rows.data.byteLength);
+    L.rows = []; // array of Uint16Array token streams (without length)
+    L.extra = dv.getUint16(L.height * 2, true);
+    let off = (L.height + 1) * 2;
+    for (let y = 0; y < L.height; y++) {
+      const n = dv.getUint16(y * 2, true);
+      const r = new Uint16Array(n);
+      for (let i = 0; i < n; i++) r[i] = dv.getUint16(off + 2 * i, true);
+      off += 2 * n; L.rows.push(r);
+    }
+    L.rowsTail = rows.data.length - off;
+    if (L.p[2] >= 0) { const pr = Rar20.decode(rom.b, L.p[2]); L.props = pr.data; L.propsEnd = pr.end; }
+    if (L.p[3] >= 0 && L.animCount) { const an = Rar20.decode(rom.b, L.p[3]); L.anim = an.data; }
+    if (cache) cache[hdrOff] = L;
+    return L;
+  }
+
+  // Expand a row's token stream into a Uint16Array(width) of tile entries.
+  // Token grammar (verified against all 6623 rows in the ROM): bit15 set = literal run of (t & 0x7FFF)
+  // tile entries follow; otherwise skip t tiles. A non-empty row always sums to exactly `width`;
+  // an empty row (zero tokens) means "nothing in this row".
+  function expandRow(tokens, width) {
+    const out = new Uint16Array(width); let x = 0, i = 0;
+    while (i < tokens.length) {
+      const t = tokens[i++];
+      if (t & 0x8000) { const n = t & 0x7FFF; for (let k = 0; k < n && i < tokens.length; k++) { if (x < width) out[x] = tokens[i]; i++; x++; } }
+      else x += t;
+    }
+    return out;
+  }
+  // Compress a full row back to tokens (generic grammar, padded with a trailing skip to exactly `width`)
+  function packRow(row) {
+    const out = []; let x = 0; const w = row.length;
+    let end = w; while (end > 0 && row[end - 1] === 0) end--;
+    if (end === 0) return out;
+    while (x < end) {
+      let z = 0; while (x + z < end && row[x + z] === 0) z++;
+      if (z > 0) { x += z; while (z > 0x7FFF) { out.push(0x7FFF); z -= 0x7FFF; } out.push(z); continue; }
+      let n = 0; while (x + n < end && row[x + n] !== 0 && n < 0x7FFF) n++;
+      out.push(0x8000 | n); for (let k = 0; k < n; k++) out.push(row[x + k]); x += n;
+    }
+    if (w - end > 0) out.push(w - end);
+    return out;
+  }
+  function readPalette(rom, descOff) {
+    const po = rom.ptr(descOff + 8);
+    if (po < 0) return null;
+    const d = Rar20.decode(rom.b, po).data;
+    const pal = new Array(512);
+    for (let i = 0; i < 512; i++) pal[i] = bgr555(d[2 * i] | (d[2 * i + 1] << 8));
+    return { raw: d, colors: pal, off: po };
+  }
+
+  // Object rows: 20 bytes: class ptr, x s16, y s16, param s16 (+8), +0xA.., flags byte at +0x11
+  function readObjects(rom, groupsOff, g) {
+    const rowsOff = rom.ptr(groupsOff + 0x20 * g + 4), n = rom.u16(groupsOff + 0x20 * g + 0xC);
+    const out = [];
+    if (rowsOff < 0) return { rowsOff, objs: out };
+    for (let i = 0; i < n; i++) {
+      const o = rowsOff + 20 * i;
+      out.push({
+        cls: rom.u32(o), x: rom.s16(o + 4), y: rom.s16(o + 6), w2: rom.u32(o + 8), w3: rom.u32(o + 12), w4: rom.u32(o + 16),
+      });
+    }
+    return { rowsOff, objs: out };
+  }
+
+  root.Game = { Rom, BASE, readStages, readLayer, expandRow, packRow, readPalette, readObjects, stageName, bgr555 };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+</script>
+<script>
+/* render.js */
+// Tile / layer rendering helpers
+(function (root) {
+  'use strict';
+  // Build RGBA tile cache: key = (tile, palbank, flip) -> Uint8ClampedArray(64*4)
+  function makeTileRenderer(layer, palette) {
+    const cache = new Map();
+    const bpp = layer.bpp, tb = layer.tileBytes, tsz = bpp === 8 ? 64 : 32;
+    return function tilePixels(entry) {
+      let t = cache.get(entry);
+      if (t) return t;
+      const idx = entry & 0x3FF, hf = (entry >> 10) & 1, vf = (entry >> 11) & 1, bank = (entry >> 12) & 15;
+      t = new Uint8ClampedArray(256);
+      const base = idx * tsz;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const sx = hf ? 7 - x : x, sy = vf ? 7 - y : y;
+        let ci;
+        if (bpp === 4) { const v = tb[base + sy * 4 + (sx >> 1)]; ci = (sx & 1) ? v >> 4 : v & 15; }
+        else ci = tb[base + sy * 8 + sx];
+        const o = (y * 8 + x) * 4;
+        if (ci === 0 || base + tsz > tb.length) { t[o + 3] = 0; continue; }
+        const col = palette ? palette.colors[bpp === 4 ? bank * 16 + ci : ci] : [ci * 16, ci * 16, ci * 16];
+        t[o] = col[0]; t[o + 1] = col[1]; t[o + 2] = col[2]; t[o + 3] = 255;
+      }
+      cache.set(entry, t);
+      return t;
+    };
+  }
+
+  // Draw whole layer into an ImageData-sized canvas (tiles at 1:1, scale applied by CSS / drawImage)
+  function renderLayer(layer, palette, rowsExpanded) {
+    const W = layer.width * 8, H = layer.height * 8;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H); const d = img.data;
+    const tp = makeTileRenderer(layer, palette);
+    for (let ty = 0; ty < layer.height; ty++) {
+      const row = rowsExpanded ? rowsExpanded[ty] : Game.expandRow(layer.rows[ty], layer.width);
+      for (let tx = 0; tx < layer.width; tx++) {
+        const e = row[tx]; if (!e) continue;
+        const px = tp(e);
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          const s = (y * 8 + x) * 4; if (!px[s + 3]) continue;
+          const o = ((ty * 8 + y) * W + tx * 8 + x) * 4;
+          d[o] = px[s]; d[o + 1] = px[s + 1]; d[o + 2] = px[s + 2]; d[o + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv;
+  }
+  root.Render = { makeTileRenderer, renderLayer };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* sprites.js */
+// Object class previews: anim table -> frame -> def -> sub-sprites -> 4bpp tiles (ROM RLE compression at 0x248)
+(function (root) {
+  'use strict';
+
+  // ROM compression routine 0x248: u32 size, K byte (low nibble L selects marker mask), run tokens
+  function decRle(rom, off) {
+    const size = rom.u32(off); let p = off + 4; const K = rom.u8(p++); const L = K & 15;
+    const o = new Uint8Array(size); let q = 0;
+    if (L === 0) { o.set(rom.b.subarray(p, p + size)); return { data: o, end: p + size }; }
+    const hi = [0, 0x80, 0xC0, 0xE0, 0xF0], lo = [0, 0x7F, 0x3F, 0x1F, 0x0F];
+    if (L > 4) throw new Error('bad rle');
+    const mH = hi[L], mL = lo[L], mark = K & mH;
+    while (q < size) {
+      const b = rom.u8(p++);
+      if ((b & mH) === mark) {
+        const cnt = b & mL, v = rom.u8(p++);
+        if (cnt === 0) o[q++] = v; else for (let i = 0; i <= cnt && q < size; i++) o[q++] = v;
+      } else o[q++] = b;
+    }
+    return { data: o, end: p };
+  }
+
+  const gfxCache = new Map();
+
+  // Returns {x0,y0,w,h,pix:Uint8Array(w*h) of palette indices (0=transparent)} for the class's preview frame
+  function classSprite(rom, cls) {
+    if (gfxCache.has(cls)) return gfxCache.get(cls);
+    let res = null;
+    try { res = buildSprite(rom, cls); } catch (e) { res = null; }
+    gfxCache.set(cls, res);
+    return res;
+  }
+  const isRomPtr = (v) => v >= 0x08000000 && v < 0x08400000;
+
+  function buildSprite(rom, cls) {
+    const co = cls - 0x08000000;
+    const tbl = rom.u32(co); if (!isRomPtr(tbl)) return null;
+    const to = tbl - 0x08000000;
+    for (let a = 0; a < 6; a++) {
+      const fp = rom.u32(to + a * 8), n = rom.u32(to + a * 8 + 4);
+      if (!isRomPtr(fp) || n < 1 || n > 200) continue;
+      const dp = rom.u32(fp - 0x08000000); if (!isRomPtr(dp)) continue;
+      const s = buildDef(rom, dp - 0x08000000);
+      if (s) return s;
+    }
+    return null;
+  }
+
+  function buildDef(rom, d) {
+    const gfx = rom.u32(d), lst = rom.u32(d + 4), count = rom.u8(d + 0x12);
+    if (!isRomPtr(gfx) || !isRomPtr(lst) || count < 1 || count > 64) return null;
+    const tiles = decRle(rom, gfx - 0x08000000).data;
+    const subs = []; let acc = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < count; i++) {
+      const p = lst - 0x08000000 + i * 12;
+      const s = { x: rom.s16(p), y: rom.s16(p + 2), w: rom.u8(p + 4), h: rom.u8(p + 5), bytes: rom.u16(p + 6), ts: acc };
+      if (s.w === 0 || s.h === 0 || s.w > 64 || s.h > 64) return null;
+      acc += s.bytes / 32; subs.push(s);
+      x0 = Math.min(x0, s.x); y0 = Math.min(y0, s.y); x1 = Math.max(x1, s.x + s.w); y1 = Math.max(y1, s.y + s.h);
+    }
+    const w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0 || w > 256 || h > 256) return null;
+    const pix = new Uint8Array(w * h);
+    for (const s of subs) {
+      const tw = s.w >> 3, th = s.h >> 3;
+      for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+        const ti = s.ts + ty * tw + tx; if ((ti + 1) * 32 > tiles.length) continue;
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          const b = tiles[ti * 32 + y * 4 + (x >> 1)]; const v = (x & 1) ? b >> 4 : b & 15; if (!v) continue;
+          pix[(s.y - y0 + ty * 8 + y) * w + (s.x - x0 + tx * 8 + x)] = v;
+        }
+      }
+    }
+    return { x0, y0, w, h, pix };
+  }
+
+  // Convert sprite to an offscreen canvas. pal = array of 16 [r,g,b] or null for a tinted grey ramp
+  function spriteCanvas(sp, pal, hue) {
+    const cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h;
+    const ctx = cv.getContext('2d'); const img = ctx.createImageData(sp.w, sp.h);
+    for (let i = 0; i < sp.pix.length; i++) {
+      const v = sp.pix[i]; if (!v) continue;
+      let c;
+      if (pal) c = pal[v]; else { const l = 0.28 + 0.62 * v / 15; c = hsl(hue, 0.55, l); }
+      img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0); return cv;
+  }
+  function hsl(h, s, l) {
+    const a = s * Math.min(l, 1 - l); const f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+  }
+  root.Sprites = { decRle, classSprite, spriteCanvas, hsl };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* starts.js */
+// Player start positions.
+// They are not level data: the stage-setup code has one `switch (stage)` case per stage that writes Sia's X/Y
+// (8.8 fixed point) into the player object. We READ them by emulating those few Thumb instructions, and CHANGE them
+// with a tiny hook placed where all cases meet, which applies a table of overrides. The original cases stay untouched,
+// so an override can always be removed again.
+(function (root) {
+  'use strict';
+  const BASE = 0x08000000;
+  const JUMP_TABLE = 0x0DA8, FIRST = 0x10, LAST = 0x3A;   // switch (stage - 0x10)
+  const DEFAULT_CASE = 0x1484, JOIN = 0x1496;             // stages using the default case have no real start point
+  const PLAYER_PTR = 0x030009A0, STAGE_VAR = 0x03000B50, ENTRY_VAR = 0x03000950;
+  const ORIG0 = 0x4807, ORIG1 = 0x6802;                   // instructions at JOIN that the hook replaces
+  const MAGIC = 0x53414953;                               // "SIAS"
+  const CAPACITY = 64, SLOT = 12, TABLE = 0x60;
+  const BLOCK_SIZE = TABLE + SLOT * (CAPACITY + 1);
+
+  // Run one stage's case code with a given value of the game's "entry point" variable.
+  // Returns {x, y} in pixels, or null if that case does not set a position.
+  function runCase(rom, stage, entry) {
+    let pc = rom.u32(JUMP_TABLE + 4 * (stage - FIRST)) - BASE;
+    if (pc === DEFAULT_CASE) return null;
+    const PLAYER = 0x0F000000;
+    const r = new Array(8).fill(null);
+    let x = null, y = null, flags = null;
+    const load = (a) => {
+      if (a === PLAYER_PTR) return PLAYER;
+      if (a === ENTRY_VAR) return entry;
+      if (a === STAGE_VAR) return stage;
+      if (a >= BASE && a + 4 <= BASE + rom.b.length) return rom.u32(a - BASE);
+      return null;
+    };
+    for (let steps = 0; steps < 64; steps++) {
+      if (pc === JOIN) return x === null || y === null ? null : { x: x >>> 8, y: y >>> 8 };
+      if (pc < 0xD00 || pc > 0x14B0) return null;
+      const op = rom.u16(pc), at = pc; pc += 2;
+      const d = op & 7, n = (op >> 3) & 7, hi = (op >> 8) & 7, imm8 = op & 0xFF, imm5 = (op >> 6) & 31;
+      if ((op & 0xF800) === 0x4800) r[hi] = rom.u32(((at + 4) & ~3) + 4 * imm8);
+      else if ((op & 0xF800) === 0x2000) r[hi] = imm8;
+      else if ((op & 0xF800) === 0x2800) flags = r[hi] === null ? null : r[hi] - imm8;
+      else if ((op & 0xF800) === 0x3000) r[hi] = r[hi] === null ? null : r[hi] + imm8;
+      else if ((op & 0xF800) === 0x0000) r[d] = r[n] === null ? null : (r[n] << imm5) >>> 0;
+      else if ((op & 0xFE00) === 0x1800) { const m = (op >> 6) & 7; r[d] = r[n] === null || r[m] === null ? null : r[n] + r[m]; }
+      else if ((op & 0xF800) === 0x6800) r[d] = r[n] === null ? null : load(r[n] + 4 * imm5);
+      else if ((op & 0xF800) === 0x8800) { const v = r[n] === null ? null : load(r[n] + 2 * imm5); r[d] = v === null ? null : v & 0xFFFF; }
+      else if ((op & 0xF800) === 0x6000) {
+        if (r[n] === PLAYER && imm5 === 18) x = r[d];
+        else if (r[n] === PLAYER && imm5 === 19) y = r[d];
+        else return null;
+      } else if (op === 0x4687) { if (r[0] === null) return null; pc = (r[0] & ~1) - BASE; }
+      else if ((op & 0xF800) === 0xE000) { let o = op & 0x7FF; if (o & 0x400) o -= 0x800; pc = at + 4 + 2 * o; }
+      else if ((op & 0xF000) === 0xD000) {
+        if (flags === null) return null;
+        const c = (op >> 8) & 15; let o = imm8; if (o & 0x80) o -= 0x100;
+        const take = c === 0 ? flags === 0 : c === 1 ? flags !== 0 : c === 8 ? flags > 0 : c === 9 ? flags <= 0 : c === 12 ? flags > 0 : c === 13 ? flags <= 0 : null;
+        if (take === null) return null;
+        if (take) pc = at + 4 + 2 * o;
+      } else if ((op & 0xF800) === 0xF000 && (rom.u16(pc) & 0xF800) === 0xF800) { pc += 2; r[0] = r[1] = r[2] = r[3] = null; } // bl: skip
+      else return null;
+    }
+    return null;
+  }
+
+  // Offset of our hook block if the ROM already has it, -1 if the join point is still original, null if unrecognised.
+  function findHook(rom) {
+    const a = rom.u16(JOIN), b = rom.u16(JOIN + 2);
+    if (a === ORIG0 && b === ORIG1) return -1;
+    if ((a & 0xF800) !== 0xF000 || (b & 0xF800) !== 0xF800) return null;
+    let off = ((a & 0x7FF) << 12) | ((b & 0x7FF) << 1); if (off & 0x400000) off -= 0x800000;
+    const cave = JOIN + 4 + off;
+    if (cave < 0 || cave + BLOCK_SIZE > rom.b.length || rom.u32(cave + 0x54) !== MAGIC) return null;
+    return cave;
+  }
+
+  // -> { supported, hook, points: [{stage, index, ox, oy, x, y, loadedX, loadedY, entries}] }
+  function read(rom) {
+    const none = { supported: false, hook: -1, points: [] };
+    if (rom.u32(0x0DA4) !== BASE + JUMP_TABLE) return none;
+    const hook = findHook(rom);
+    if (hook === null) return none;
+    const points = [];
+    for (let stage = FIRST; stage <= LAST; stage++) {
+      const mine = [];
+      for (let entry = 0; entry <= 12; entry++) {
+        const p = runCase(rom, stage, entry);
+        if (!p) continue;
+        let q = mine.find((m) => m.ox === p.x && m.oy === p.y);
+        if (!q) { q = { stage, index: mine.length, ox: p.x, oy: p.y, x: p.x, y: p.y, entries: [] }; mine.push(q); }
+        q.entries.push(entry);
+      }
+      points.push(...mine);
+    }
+    if (hook >= 0) {
+      for (let i = 0; i < CAPACITY; i++) {
+        const s = hook + TABLE + SLOT * i, stage = rom.u16(s);
+        if (stage > 0xFF) break;
+        const q = points.find((p) => p.stage === stage && p.ox === rom.u16(s + 2) && p.oy === rom.u16(s + 4));
+        if (q) { q.x = rom.u16(s + 6); q.y = rom.u16(s + 8); }
+      }
+    }
+    for (const p of points) { p.loadedX = p.x; p.loadedY = p.y; }
+    return { supported: points.length > 0, hook, points };
+  }
+
+  // Assemble the hook + empty table for a block located at ROM offset `cave`.
+  function buildBlock(cave) {
+    const buf = new Uint8Array(BLOCK_SIZE), dv = new DataView(buf.buffer);
+    const LOOP = 0x14, NEXT = 0x3C, DONE = 0x40, LIT_PLAYER = 0x48, LIT_STAGE = 0x4C, LIT_TABLE = 0x50;
+    let at = 0;
+    const h = (v) => { dv.setUint16(at, v, true); at += 2; };
+    const ldrLit = (reg, lit) => h(0x4800 | (reg << 8) | ((lit - ((at + 4) & ~3)) >> 2));
+    const bcc = (cond, to) => h(0xD000 | (cond << 8) | (((to - (at + 4)) >> 1) & 0xFF));
+    const b = (to) => h(0xE000 | (((to - (at + 4)) >> 1) & 0x7FF));
+    const EQ_NE = 1, HI = 8, EQ = 0;
+    h(0xB4F0);                       // push {r4-r7}
+    ldrLit(0, LIT_PLAYER);
+    h(0x6804);                       // ldr r4,[r0]          ; player object
+    h(0x2C00); bcc(EQ, DONE);        // if (!player) goto done
+    ldrLit(1, LIT_STAGE); h(0x6809); // r1 = current stage
+    ldrLit(5, LIT_TABLE);
+    h(0x6CA6); h(0x6CE7);            // r6 = player x, r7 = player y
+    // loop:
+    h(0x882A); h(0x2AFF); bcc(HI, DONE);               // slot stage > 0xFF ends the table
+    h(0x428A); bcc(EQ_NE, NEXT);                       // stage must match
+    h(0x886A); h(0x0212); h(0x42B2); bcc(EQ_NE, NEXT); // original x must match
+    h(0x88AA); h(0x0212); h(0x42BA); bcc(EQ_NE, NEXT); // original y must match
+    h(0x88EA); h(0x0212); h(0x64A2);                   // player x = new x
+    h(0x892A); h(0x0212); h(0x64E2);                   // player y = new y
+    b(DONE);
+    // next:
+    h(0x350C); b(LOOP);
+    // done:
+    h(0xBCF0);                       // pop {r4-r7}
+    ldrLit(0, LIT_PLAYER); h(ORIG1); // the two replaced instructions
+    h(0x4770);                       // bx lr
+    if (at !== LIT_PLAYER) throw new Error('internal error: start hook layout');
+    dv.setUint32(LIT_PLAYER, PLAYER_PTR, true); dv.setUint32(LIT_STAGE, STAGE_VAR, true); dv.setUint32(LIT_TABLE, BASE + cave + TABLE, true);
+    dv.setUint32(0x54, MAGIC, true); dv.setUint32(0x58, CAPACITY, true); dv.setUint32(0x5C, 1, true);
+    for (let i = 0; i <= CAPACITY; i++) dv.setUint16(TABLE + SLOT * i, 0xFFFF, true); // every slot ends in zero bytes, so the block never looks like free space
+    return buf;
+  }
+
+  // Write the start points into the ROM `out`. `alloc(n)` must return a free ROM offset (only used the first time).
+  function write(rom, points, hook, alloc) {
+    const moved = points.filter((p) => p.x !== p.ox || p.y !== p.oy);
+    if (moved.length > CAPACITY) throw new Error('Too many moved start positions (max ' + CAPACITY + ').');
+    for (const p of moved) if (![p.x, p.y].every((v) => Number.isInteger(v) && v >= 0 && v <= 0xFFFF)) throw new Error('Player start of stage 0x' + p.stage.toString(16) + ' is outside the map: (' + p.x + ', ' + p.y + ').');
+    let cave = hook;
+    if (cave < 0) {
+      if (!moved.length) return -1;
+      cave = alloc(BLOCK_SIZE);
+      const off = cave - (JOIN + 4);
+      rom.dv.setUint16(JOIN, 0xF000 | ((off >> 12) & 0x7FF), true);
+      rom.dv.setUint16(JOIN + 2, 0xF800 | ((off >> 1) & 0x7FF), true);
+    }
+    rom.b.set(buildBlock(cave), cave);
+    moved.forEach((p, i) => {
+      const s = cave + TABLE + SLOT * i;
+      [p.stage, p.ox, p.oy, p.x, p.y, 0].forEach((v, k) => rom.dv.setUint16(s + 2 * k, v, true));
+    });
+    return cave;
+  }
+
+  root.Starts = { read, write, buildBlock, runCase, BLOCK_SIZE };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* tiled.js */
+// Tile editor: pixel-edit the 8x8 tile graphics of a layer's tile set (and each tile's collision shape / surface type).
+// Tile data lives in S.L.tileBytes (4bpp: 32 bytes/tile, low nibble = left pixel; 8bpp: 64 bytes/tile) and S.L.props.
+// The editor changes those arrays live; "Apply" hands back a change record (old/new bytes per changed tile) for the undo
+// history, "Cancel" restores the snapshot taken when it opened. Writing to the ROM is done by Project.exportRom().
+(function (root) {
+  'use strict';
+  const tsz = (L) => (L.bpp === 8 ? 64 : 32);
+  const getPx = (L, i, x, y) => { const b = i * tsz(L); if (L.bpp === 8) return L.tileBytes[b + y * 8 + x]; const v = L.tileBytes[b + y * 4 + (x >> 1)]; return (x & 1) ? v >> 4 : v & 15; };
+  const setPx = (L, i, x, y, c) => {
+    const b = i * tsz(L); if (L.bpp === 8) { L.tileBytes[b + y * 8 + x] = c; return; }
+    const o = b + y * 4 + (x >> 1), v = L.tileBytes[o]; L.tileBytes[o] = (x & 1) ? (v & 0x0F) | ((c & 15) << 4) : (v & 0xF0) | (c & 15);
+  };
+  const readPix = (L, i) => { const a = new Uint8Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) a[y * 8 + x] = getPx(L, i, x, y); return a; };
+  const writePix = (L, i, a) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) setPx(L, i, x, y, a[y * 8 + x]); };
+  const getTile = (L, i) => L.tileBytes.slice(i * tsz(L), (i + 1) * tsz(L));
+  const putTile = (L, i, bytes) => L.tileBytes.set(bytes, i * tsz(L));
+  const getProp = (L, i) => (L.props ? { shape: L.props[i], type: (L.props[L.tileCount + (i >> 1)] >> ((i & 1) ? 4 : 0)) & 15 } : null);
+  const setProp = (L, i, shape, type) => {
+    if (!L.props) return; L.props[i] = shape; const o = L.tileCount + (i >> 1), sh = (i & 1) ? 4 : 0;
+    L.props[o] = (L.props[o] & ~(15 << sh)) | ((type & 15) << sh);
+  };
+  const editable = (L, i) => i >= 0 && i < L.tileCount && (i + 1) * tsz(L) <= L.tileBytes.length;
+  const sameArr = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+
+  // change = { tiles: [[index, oldBytes, newBytes]], props: [[index, {shape,type}, {shape,type}]] }
+  function applyChange(L, ch, forward) {
+    for (const [i, o, n] of ch.tiles) putTile(L, i, forward ? n : o);
+    for (const [i, o, n] of ch.props) { const v = forward ? n : o; setProp(L, i, v.shape, v.type); }
+  }
+  function diff(L, snapTiles, snapProps) {
+    const t = tsz(L), ch = { tiles: [], props: [] };
+    for (let i = 0; i < L.tileCount; i++) {
+      if (!editable(L, i)) break;
+      const a = snapTiles.subarray(i * t, (i + 1) * t), b = L.tileBytes.subarray(i * t, (i + 1) * t);
+      if (!sameArr(a, b)) ch.tiles.push([i, a.slice(), b.slice()]);
+    }
+    if (L.props && snapProps) for (let i = 0; i < L.tileCount; i++) {
+      const o = { shape: snapProps[i], type: (snapProps[L.tileCount + (i >> 1)] >> ((i & 1) ? 4 : 0)) & 15 }, n = getProp(L, i);
+      if (o.shape !== n.shape || o.type !== n.type) ch.props.push([i, o, n]);
+    }
+    return ch;
+  }
+
+  let clip = null, active = null;
+  const $ = (id) => document.getElementById(id);
+
+  /**
+   * opts: { S, pal, tile, bank, count(idx)->uses in this level, sharedNote (html string or ''), onApply(change) }
+   */
+  function open(opts) {
+    if (active) return;
+    const S = opts.S, L = S.L, bpp = L.bpp, pal = opts.pal, Z = 36;
+    let cur = Math.min(Math.max(opts.tile | 0, 0), L.tileCount - 1), bank = opts.bank | 0, color = 1, tool = 'pencil', hover = null;
+    const snapTiles = L.tileBytes.slice(), snapProps = L.props ? L.props.slice() : null;
+    const undoStack = [], redoStack = [];
+    const colorOf = (ci) => (pal ? pal.colors[bpp === 4 ? bank * 16 + ci : ci] : [ci * 16, ci * 16, ci * 16]);
+    const rgb = (c) => 'rgb(' + c.join(',') + ')';
+
+    const tb = (id, label, title, cls) => '<button id="' + id + '" title="' + title + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</button>';
+    $('dlgcard').style.width = 'min(900px, 96vw)';
+    $('dlgcard').innerHTML =
+      '<h2>Tile editor</h2><div class="te">' +
+      '<div class="te-left">' +
+        '<div class="row te-nav">' + tb('te-prev', '◀', 'Previous tile ( [ )') + '<span>Tile</span><input type="number" id="te-num" min="0" max="' + (L.tileCount - 1) + '">' + tb('te-next', '▶', 'Next tile ( ] )') +
+        tb('te-unused', 'Next unused', 'Jump to the next tile that is not used anywhere in this level - handy for making new tiles') + '</div>' +
+        '<div id="te-count" class="hint"></div>' +
+        '<canvas id="te-cv" width="' + 8 * Z + '" height="' + 8 * Z + '"></canvas>' +
+        '<div id="te-pos" class="hint">&nbsp;</div>' +
+        '<div class="row">' + tb('te-t-pencil', 'Pencil <kbd>P</kbd>', 'Paint with the selected colour (right-click = pick colour)', 'on') + tb('te-t-eraser', 'Eraser <kbd>E</kbd>', 'Make pixels transparent') + tb('te-t-fill', 'Fill <kbd>F</kbd>', 'Flood fill') + tb('te-t-pick', 'Pick <kbd>I</kbd>', 'Pick the colour of a pixel') + '</div>' +
+        '<div class="row">' + tb('te-fh', 'Flip H', 'Mirror left-right (H)') + tb('te-fv', 'Flip V', 'Mirror top-bottom (V)') + tb('te-rot', 'Rotate', 'Rotate 90° clockwise (R)') +
+        tb('te-sl', '←', 'Shift pixels left (wraps)') + tb('te-sr', '→', 'Shift pixels right (wraps)') + tb('te-su', '↑', 'Shift pixels up (wraps)') + tb('te-sd', '↓', 'Shift pixels down (wraps)') + '</div>' +
+        '<div class="row">' + tb('te-clear', 'Clear', 'Make the whole tile transparent') + tb('te-revert', 'Revert tile', 'Put this tile back the way it was when the editor opened') + tb('te-copy', 'Copy', 'Copy this tile (Ctrl+C)') + tb('te-paste', 'Paste', 'Paste the copied tile here (Ctrl+V)') + tb('te-undo', 'Undo', 'Ctrl+Z') + tb('te-redo', 'Redo', 'Ctrl+Y') + '</div>' +
+      '</div>' +
+      '<div class="te-right">' +
+        '<h3 style="margin-top:0">Colours</h3>' +
+        (bpp === 4 ? '<div class="row"><label>Palette</label><select id="te-bank">' + Array.from({ length: 16 }, (_, b) => '<option value="' + b + '">Palette ' + b + '</option>').join('') + '</select></div>' : '<div class="hint">256-colour tile set</div>') +
+        '<div id="te-pal" class="te-pal' + (bpp === 8 ? ' big' : '') + '"></div>' +
+        '<div id="te-colinfo" class="hint">&nbsp;</div>' +
+        '<h3>Preview</h3><div class="row"><canvas id="te-p1" width="64" height="64"></canvas><canvas id="te-p3" width="120" height="120" title="3×3 repeat - checks that the tile joins up"></canvas><canvas id="te-ctx" width="120" height="120" title="Where the level uses this tile"></canvas></div>' +
+        '<div class="hint">Left: this tile · middle: repeated 3×3 · right: in the level (the first place it appears)</div>' +
+        (L.props ? '<h3>Collision</h3><div class="row"><label>Shape</label><input type="number" id="te-shape" min="0" max="255" style="width:64px"><label>Surface</label><select id="te-type">' + Array.from({ length: 16 }, (_, t) => '<option value="' + t + '">' + t + '</option>').join('') + '</select></div>' +
+          '<div class="row"><label>Copy from tile</label><input type="number" id="te-cfrom" min="0" max="' + (L.tileCount - 1) + '" style="width:64px"><button id="te-cgo">Copy</button></div>' +
+          '<div class="hint">Shape 0-3 = not solid; 4 or more = solid (the number selects the shape, e.g. flat or slope). Surface is the ground type (grip, damage…). The easiest way to get a working tile is to copy these from a similar existing tile.</div>' : '') +
+        '<div id="te-share" class="hint"></div>' +
+      '</div></div>' +
+      '<div class="row te-foot"><button class="primary" id="te-apply">Apply</button><button id="te-cancel">Cancel</button><span id="te-sum" class="hint"></span></div>' +
+      '<div class="hint">Pixels are palette indices: the colours come from the level\'s palette, so a tile also looks like this wherever its tile set is used with the same palette. Colour 0 is transparent.</div>';
+    $('dlgcard').querySelector('#te-share').innerHTML = opts.sharedNote || '';
+    $('dlg').dataset.modal = '1'; $('dlg').style.display = 'flex';
+
+    const q = (id) => $(id), cv = q('te-cv'), cx = cv.getContext('2d');
+    const bg = pal ? pal.colors[0] : [74, 111, 176];
+
+    function tileRGBA(idx, b) { // RGBA for any tile of the set, using palette bank b
+      const a = new Uint8ClampedArray(256);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const ci = getPx(L, idx, x, y), o = (y * 8 + x) * 4; if (!ci) continue;
+        const c = pal ? pal.colors[bpp === 4 ? b * 16 + ci : ci] : [ci * 16, ci * 16, ci * 16];
+        a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; a[o + 3] = 255;
+      }
+      return a;
+    }
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = 8; const tx = tmp.getContext('2d');
+    function drawTileTo(ctx2, idx, dx, dy, scale) { const id = tx.createImageData(8, 8); id.data.set(tileRGBA(idx, bank)); tx.putImageData(id, 0, 0); ctx2.drawImage(tmp, dx, dy, 8 * scale, 8 * scale); }
+
+    function drawMain() {
+      cx.imageSmoothingEnabled = false;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const ci = getPx(L, cur, x, y), X = x * Z, Y = y * Z;
+        if (!ci) { const h = Z / 4; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { cx.fillStyle = (i + j) & 1 ? '#3a3f4b' : '#2a2e37'; cx.fillRect(X + i * h, Y + j * h, h, h); } }
+        else { cx.fillStyle = rgb(colorOf(ci)); cx.fillRect(X, Y, Z, Z); }
+      }
+      cx.strokeStyle = 'rgba(255,255,255,.22)'; cx.lineWidth = 1; cx.beginPath();
+      for (let i = 0; i <= 8; i++) { cx.moveTo(i * Z + .5, 0); cx.lineTo(i * Z + .5, 8 * Z); cx.moveTo(0, i * Z + .5); cx.lineTo(8 * Z, i * Z + .5); }
+      cx.stroke();
+      if (hover) { cx.strokeStyle = '#f2a33a'; cx.lineWidth = 2; cx.strokeRect(hover[0] * Z + 1, hover[1] * Z + 1, Z - 2, Z - 2); }
+    }
+    function drawPreviews() {
+      const p1 = q('te-p1').getContext('2d'), p3 = q('te-p3').getContext('2d'), pc = q('te-ctx').getContext('2d');
+      for (const [c2, w] of [[p1, 64], [p3, 120], [pc, 120]]) { c2.imageSmoothingEnabled = false; c2.fillStyle = rgb(bg); c2.fillRect(0, 0, w, w); }
+      drawTileTo(p1, cur, 0, 0, 8);
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) drawTileTo(p3, cur, i * 40, j * 40, 5);
+      // in-level context: 5x5 tiles around the first map cell that uses this tile
+      const W = S.width, H = S.height; let at = -1;
+      for (let i = 0; i < S.grid.length; i++) if (S.grid[i] && (S.grid[i] & 0x3FF) === cur) { at = i; break; }
+      if (at >= 0) {
+        const cx0 = (at % W) - 2, cy0 = ((at / W) | 0) - 2;
+        for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+          const mx = cx0 + i, my = cy0 + j; if (mx < 0 || my < 0 || mx >= W || my >= H) continue;
+          const e = S.grid[my * W + mx]; if (!e) continue; const ti = e & 0x3FF; if (!editable(L, ti)) continue;
+          const id = tx.createImageData(8, 8); const hf = (e >> 10) & 1, vf = (e >> 11) & 1, eb = (e >> 12) & 15, a = tileRGBA(ti, eb);
+          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const sx = hf ? 7 - x : x, sy = vf ? 7 - y : y; id.data.set(a.subarray((sy * 8 + sx) * 4, (sy * 8 + sx) * 4 + 4), (y * 8 + x) * 4); }
+          tx.putImageData(id, 0, 0); pc.drawImage(tmp, i * 24, j * 24, 24, 24);
+        }
+        pc.strokeStyle = '#f2a33a'; pc.lineWidth = 1; pc.strokeRect(2 * 24 + .5, 2 * 24 + .5, 23, 23);
+      } else { pc.fillStyle = '#8c97ab'; pc.font = '11px sans-serif'; pc.fillText('not used in', 28, 56); pc.fillText('this level', 34, 70); }
+    }
+    function buildPalette() {
+      const box = q('te-pal'); box.innerHTML = ''; const n = bpp === 4 ? 16 : 256;
+      for (let ci = 0; ci < n; ci++) {
+        const d = document.createElement('div'); d.className = 'sw' + (ci === color ? ' sel' : ''); d.dataset.ci = ci;
+        if (ci === 0) d.classList.add('t'); else d.style.background = rgb(colorOf(ci));
+        if (bpp === 4) d.textContent = ci;
+        const c = colorOf(ci); d.title = 'colour ' + ci + (ci ? '  rgb(' + c.join(', ') + ')' : '  (transparent)');
+        d.onclick = () => { color = ci; if (tool === 'eraser' || tool === 'pick') setTool('pencil'); markSel(); };
+        box.appendChild(d);
+      }
+    }
+    function markSel() { for (const d of q('te-pal').children) d.classList.toggle('sel', +d.dataset.ci === color); const c = colorOf(color); q('te-colinfo').textContent = 'Selected: colour ' + color + (color ? '  rgb(' + c.join(', ') + ')' : ' (transparent)'); }
+    function setTool(t) { tool = t; for (const n of ['pencil', 'eraser', 'fill', 'pick']) q('te-t-' + n).classList.toggle('on', n === t); }
+    function refreshInfo() {
+      q('te-num').value = cur;
+      const n = opts.count(cur); q('te-count').innerHTML = 'Tile ' + cur + ' · ' + (n ? 'used <b>' + n + '×</b> in this level' : '<b>not used</b> in this level (free to repurpose)');
+      const p = getProp(L, cur); if (p) { q('te-shape').value = p.shape; q('te-type').value = p.type; }
+      const ct = diff(L, snapTiles, snapProps); q('te-sum').textContent = (ct.tiles.length + ct.props.length) ? ct.tiles.length + ' tile(s) and ' + ct.props.length + ' collision value(s) changed so far' : 'No changes yet';
+      q('te-undo').disabled = !undoStack.length; q('te-redo').disabled = !redoStack.length;
+    }
+    function all() { drawMain(); drawPreviews(); refreshInfo(); }
+    function go(i) { if (!editable(L, i)) return; cur = i; if (bpp === 4 && opts.bankOf) { bank = opts.bankOf(i); q('te-bank').value = bank; buildPalette(); markSel(); } all(); }
+
+    // ---- editing with a local undo history (one entry per stroke / button)
+    function snap() { return { idx: cur, t: getTile(L, cur), p: getProp(L, cur) }; }
+    function record(before) {
+      const after = snap(); const pc = before.p && (before.p.shape !== after.p.shape || before.p.type !== after.p.type);
+      if (sameArr(before.t, after.t) && !pc) return;
+      undoStack.push({ idx: before.idx, bt: before.t, at: after.t, bp: before.p, ap: after.p }); redoStack.length = 0; all();
+    }
+    function edit(fn) { const b = snap(); fn(); record(b); }
+    function applyEntry(e, forward) { putTile(L, e.idx, forward ? e.at : e.bt); const p = forward ? e.ap : e.bp; if (p) setProp(L, e.idx, p.shape, p.type); cur = e.idx; all(); }
+    function undoOne() { const e = undoStack.pop(); if (!e) return; redoStack.push(e); applyEntry(e, false); }
+    function redoOne() { const e = redoStack.pop(); if (!e) return; undoStack.push(e); applyEntry(e, true); }
+    function fillAt(x, y, c) {
+      const a = readPix(L, cur), t = a[y * 8 + x]; if (t === c) return; const st = [[x, y]];
+      while (st.length) { const [px, py] = st.pop(); if (px < 0 || py < 0 || px > 7 || py > 7 || a[py * 8 + px] !== t) continue; a[py * 8 + px] = c; st.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]); }
+      writePix(L, cur, a);
+    }
+    const transform = (fn) => edit(() => { const a = readPix(L, cur), o = new Uint8Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const [sx, sy] = fn(x, y); o[y * 8 + x] = a[sy * 8 + sx]; } writePix(L, cur, o); });
+
+    // ---- mouse
+    let stroke = null;
+    const pixAt = (ev) => { const r = cv.getBoundingClientRect(); const x = Math.floor((ev.clientX - r.left) / (r.width / 8)), y = Math.floor((ev.clientY - r.top) / (r.height / 8)); return x >= 0 && y >= 0 && x < 8 && y < 8 ? [x, y] : null; };
+    function paint(p, c, from) { // paints p, and every pixel on the line from `from` (fast drags skip positions)
+      if (!p) return; let x0 = from ? from[0] : p[0], y0 = from ? from[1] : p[1]; const x1 = p[0], y1 = p[1];
+      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
+      for (;;) { if (getPx(L, cur, x0, y0) !== c) setPx(L, cur, x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+      drawMain();
+    }
+    cv.addEventListener('pointerdown', (ev) => {
+      const p = pixAt(ev); if (!p) return; ev.preventDefault(); cv.setPointerCapture(ev.pointerId);
+      if (ev.button === 2 || tool === 'pick') { color = getPx(L, cur, p[0], p[1]); markSel(); if (tool === 'pick') setTool('pencil'); return; }
+      if (ev.button !== 0) return;
+      stroke = snap();
+      if (tool === 'fill') { fillAt(p[0], p[1], color); record(stroke); stroke = null; return; }
+      stroke.last = p; paint(p, tool === 'eraser' ? 0 : color);
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      const p = pixAt(ev); hover = p; q('te-pos').textContent = p ? 'Pixel (' + p[0] + ', ' + p[1] + ') · colour ' + getPx(L, cur, p[0], p[1]) : ' ';
+      if (stroke && p) { paint(p, tool === 'eraser' ? 0 : color, stroke.last); stroke.last = p; } else drawMain();
+    });
+    cv.addEventListener('pointerup', () => { if (stroke) { record(stroke); stroke = null; } });
+    cv.addEventListener('pointerleave', () => { hover = null; drawMain(); });
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ---- buttons
+    q('te-prev').onclick = () => go(cur - 1); q('te-next').onclick = () => go(cur + 1);
+    q('te-num').onchange = (e) => { const v = parseInt(e.target.value, 10); if (editable(L, v)) go(v); else e.target.value = cur; };
+    q('te-unused').onclick = () => { for (let k = 1; k <= L.tileCount; k++) { const i = (cur + k) % L.tileCount; if (editable(L, i) && !opts.count(i)) { go(i); return; } } };
+    for (const n of ['pencil', 'eraser', 'fill', 'pick']) q('te-t-' + n).onclick = () => setTool(n);
+    q('te-fh').onclick = () => transform((x, y) => [7 - x, y]); q('te-fv').onclick = () => transform((x, y) => [x, 7 - y]);
+    q('te-rot').onclick = () => transform((x, y) => [y, 7 - x]);
+    q('te-sl').onclick = () => transform((x, y) => [(x + 1) & 7, y]); q('te-sr').onclick = () => transform((x, y) => [(x + 7) & 7, y]);
+    q('te-su').onclick = () => transform((x, y) => [x, (y + 1) & 7]); q('te-sd').onclick = () => transform((x, y) => [x, (y + 7) & 7]);
+    q('te-clear').onclick = () => edit(() => writePix(L, cur, new Uint8Array(64)));
+    q('te-revert').onclick = () => edit(() => { putTile(L, cur, snapTiles.slice(cur * tsz(L), (cur + 1) * tsz(L))); });
+    q('te-copy').onclick = () => { clip = { bpp, px: readPix(L, cur) }; q('te-colinfo').textContent = 'Tile copied'; };
+    q('te-paste').onclick = () => { if (!clip || clip.bpp !== bpp) { q('te-colinfo').textContent = 'Nothing to paste (copy a tile first)'; return; } edit(() => writePix(L, cur, clip.px)); };
+    q('te-undo').onclick = undoOne; q('te-redo').onclick = redoOne;
+    if (bpp === 4) q('te-bank').onchange = (e) => { bank = +e.target.value; buildPalette(); markSel(); all(); };
+    if (L.props) {
+      const setProps = (shape, type) => edit(() => setProp(L, cur, shape, type));
+      q('te-shape').onchange = (e) => { const v = Math.max(0, Math.min(255, parseInt(e.target.value, 10) || 0)); setProps(v, getProp(L, cur).type); };
+      q('te-type').onchange = (e) => setProps(getProp(L, cur).shape, +e.target.value);
+      q('te-cgo').onclick = () => { const f = parseInt(q('te-cfrom').value, 10); if (editable(L, f)) { const p = getProp(L, f); setProps(p.shape, p.type); } };
+    }
+
+    function close() { window.removeEventListener('keydown', onKey, true); $('dlg').style.display = 'none'; $('dlg').dataset.modal = ''; active = null; }
+    function cancel() {
+      if (undoStack.length && !confirm('Discard the changes you made in the tile editor?')) return;
+      L.tileBytes.set(snapTiles); if (L.props && snapProps) L.props.set(snapProps); close();
+    }
+    function apply() { const ch = diff(L, snapTiles, snapProps), all = !!(q('te-all') && q('te-all').checked); close(); if (ch.tiles.length || ch.props.length) opts.onApply(ch, { all }); }
+    q('te-apply').onclick = apply; q('te-cancel').onclick = cancel;
+
+    function onKey(ev) {
+      const tag = (ev.target.tagName || '').toLowerCase(); const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
+      const ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+      if (ev.key === 'Escape') { ev.preventDefault(); cancel(); return; }
+      if (ctrl && k === 'z') { ev.preventDefault(); ev.shiftKey ? redoOne() : undoOne(); return; }
+      if (ctrl && k === 'y') { ev.preventDefault(); redoOne(); return; }
+      if (typing) return;
+      if (ctrl && k === 'c') { ev.preventDefault(); q('te-copy').click(); return; }
+      if (ctrl && k === 'v') { ev.preventDefault(); q('te-paste').click(); return; }
+      if (ctrl) return;
+      const map = { p: 'pencil', e: 'eraser', f: 'fill', i: 'pick' };
+      if (map[k]) { setTool(map[k]); ev.preventDefault(); } else if (k === 'h') q('te-fh').click(); else if (k === 'v') q('te-fv').click(); else if (k === 'r') q('te-rot').click();
+      else if (k === '[') go(cur - 1); else if (k === ']') go(cur + 1);
+      else if (/^[0-9]$/.test(k)) { const c = +k; if (c < (bpp === 4 ? 16 : 256)) { color = c; if (tool !== 'pencil' && tool !== 'fill') setTool('pencil'); markSel(); } }
+    }
+    window.addEventListener('keydown', onKey, true);
+    active = { close };
+
+    if (bpp === 4) q('te-bank').value = bank;
+    buildPalette(); markSel(); all();
+  }
+
+  root.TileEditor = { open, applyChange, isOpen: () => !!active, getTile, putTile, getProp, setProp };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* project.js */
+// Project: loaded ROM + in-memory edits + export to a patched ROM
+(function (root) {
+  'use strict';
+  const { Rom, BASE } = Game;
+  const MAX_OBJECTS_PER_STAGE = 196; // runtime entry table in the game holds 0xC4 rows
+
+  class Project {
+    constructor(bytes, name) {
+      this.name = name || 'rom.gba';
+      this.base = new Uint8Array(bytes);
+      this.rom = new Rom(this.base);
+      this.stages = Game.readStages(this.rom);
+      this.layers = new Map();   // hdrOff -> layer state
+      this.groups = new Map();   // group record offset -> object-group state
+      this.pal = new Map();      // stage id -> palette
+      this.layerUsers = new Map(); this.groupUsers = new Map(); this.p1Users = new Map(); this.rowsUsers = new Map();
+      this.p0Users = new Map(); this.p2Users = new Map(); // tile graphics / tile properties blobs -> layer headers using them
+      for (const s of this.stages) {
+        s.recs = [];
+        for (let g = 0; g < s.nGroups; g++) {
+          const rec = s.groupsOff + 0x20 * g; const hdr = this.rom.ptr(rec);
+          s.recs.push({ g, rec, hdr });
+          if (hdr >= 0) { add(this.layerUsers, hdr, s.id); add(this.p1Users, this.rom.ptr(hdr + 4), hdr); add(this.p0Users, this.rom.ptr(hdr), hdr); add(this.p2Users, this.rom.ptr(hdr + 8), hdr); }
+          add(this.groupUsers, rec, s.id);
+          const ro = this.rom.ptr(rec + 4); if (ro >= 0) add(this.rowsUsers, ro, rec);
+        }
+      }
+      this.starts = Starts.read(this.rom); // player start points (from the stage-setup code)
+      // free space = trailing 0xFF run
+      let i = this.base.length; while (i > 0 && this.base[i - 1] === 0xFF) i--;
+      this.freeStart = (i + 3) & ~3;
+      this.freeBytes = this.base.length - this.freeStart;
+    }
+
+    stage(id) { return this.stages.find((s) => s.id === id); }
+    palette(stage) { if (!this.pal.has(stage.id)) this.pal.set(stage.id, Game.readPalette(this.rom, stage.descOff)); return this.pal.get(stage.id); }
+
+    layer(hdr) {
+      let S = this.layers.get(hdr);
+      if (S) return S;
+      const L = Game.readLayer(this.rom, hdr, null);
+      const grid = new Uint16Array(L.width * L.height);
+      for (let y = 0; y < L.height; y++) grid.set(Game.expandRow(L.rows[y], L.width), y * L.width);
+      S = { hdr, L, width: L.width, height: L.height, grid, dirty: new Set(), users: this.layerUsers.get(hdr) || [] };
+      S.origGrid = grid.slice();
+      S.origTiles = L.tileBytes.slice(); S.origProps = L.props ? L.props.slice() : null; // to detect tile graphics / collision edits
+      this.layers.set(hdr, S);
+      return S;
+    }
+
+    group(rec) {
+      let G = this.groups.get(rec);
+      if (G) return G;
+      const rom = this.rom; const rowsOff = rom.ptr(rec + 4), n = rom.u16(rec + 0xC);
+      const objs = [];
+      if (rowsOff >= 0) for (let i = 0; i < n; i++) {
+        const o = rowsOff + 20 * i;
+        objs.push({ cls: rom.u32(o), x: rom.s16(o + 4), y: rom.s16(o + 6), w2: rom.u32(o + 8), w3: rom.u32(o + 12), w4: rom.u32(o + 16) });
+      }
+      G = { rec, rowsOff, origCount: n, objs, dirty: false, users: this.groupUsers.get(rec) || [] };
+      G.origJson = JSON.stringify(objs);
+      this.groups.set(rec, G);
+      return G;
+    }
+
+    // --- export ---------------------------------------------------------------------------------
+    layerDirtyRows(S) {
+      const w = S.width, rows = new Set();
+      for (let i = 0; i < S.grid.length; i++) if (S.grid[i] !== S.origGrid[i]) rows.add((i / w) | 0);
+      return rows;
+    }
+    groupChanged(G) { return JSON.stringify(G.objs) !== G.origJson; }
+    tilesDirty(S) { return !same(S.L.tileBytes, S.origTiles); }
+    propsDirty(S) { return !!S.origProps && !same(S.L.props, S.origProps); }
+    /** headers (other than S.hdr) that share this layer's tile graphics / properties data in the ROM */
+    tileSharers(S) { return (this.p0Users.get(S.L.p[0]) || []).filter((h) => h !== S.hdr); }
+    propSharers(S) { return (this.p2Users.get(S.L.p[2]) || []).filter((h) => h !== S.hdr); }
+    stageStarts(id) { return this.starts.points.filter((p) => p.stage === id); }
+    changedStarts() { return this.starts.points.filter((p) => p.x !== p.loadedX || p.y !== p.loadedY); }
+    hasEdits() {
+      if (this.changedStarts().length) return true;
+      for (const S of this.layers.values()) if (this.layerDirtyRows(S).size || this.tilesDirty(S) || this.propsDirty(S)) return true;
+      for (const G of this.groups.values()) if (this.groupChanged(G)) return true;
+      return false;
+    }
+    exportRom() {
+      const out = new Uint8Array(this.base); // copy
+      const rom = new Rom(out);
+      const free = [{ start: this.freeStart, end: out.length, tail: true }];
+      const alloc = (n) => {
+        n = (n + 3) & ~3;
+        for (const f of free) {
+          // Tail blocks get 4 zero bytes after them: free space is found as the trailing 0xFF run, so data ending
+          // in 0xFF must not be left at the very end or the next editing session would overwrite it.
+          const need = f.tail ? n + 4 : n;
+          if (f.end - f.start >= need) { const a = f.start; f.start += need; if (f.tail) out.fill(0, a + n, a + need); return a; }
+        }
+        const have = free.reduce((a, f) => a + (f.end - f.start), 0);
+        throw new Error('Not enough free ROM space: need ' + n + ' more bytes, only ' + have + ' left. Try making fewer / smaller map changes.');
+      };
+      const release = (start, len) => { if (len >= 16) free.push({ start: (start + 3) & ~3, end: (start + len) & ~3 }); };
+      const report = [];
+
+      for (const S of this.layers.values()) {
+        const dirty = this.layerDirtyRows(S); if (!dirty.size) continue;
+        const L = S.L, w = S.width, h = S.height;
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(dirty.has(y) ? Uint16Array.from(Game.packRow(S.grid.subarray(y * w, (y + 1) * w))) : L.rows[y]);
+        let total = 0; for (const r of rows) total += r.length;
+        const block = new Uint8Array((h + 1 + total) * 2); const dv = new DataView(block.buffer);
+        for (let y = 0; y < h; y++) dv.setUint16(y * 2, rows[y].length, true);
+        dv.setUint16(h * 2, L.extra, true);
+        let o = (h + 1) * 2; for (const r of rows) for (let i = 0; i < r.length; i++, o += 2) dv.setUint16(o, r[i], true);
+        let blob = Rar20.encode(block);
+        const oldLen0 = L.rowsEnd - L.p[1];
+        if (blob.length > oldLen0) { const b2 = Rar20.encode(block, 1); if (b2.length < blob.length) blob = b2; } // try harder before giving up on the original spot
+        const chk = Rar20.decode(blob, 0).data;
+        if (chk.length !== block.length || chk.some((v, i) => v !== block[i])) throw new Error('internal error: map compression self-check failed');
+        const oldStart = L.p[1], oldLen = L.rowsEnd - L.p[1];
+        const shared = (this.p1Users.get(oldStart) || []).length > 1;
+        let dest;
+        if (!shared && blob.length <= oldLen) dest = oldStart;
+        else { dest = alloc(blob.length); if (!shared) release(oldStart, oldLen); }
+        out.set(blob, dest); rom.dv.setUint32(S.hdr + 4, BASE + dest, true);
+        report.push(`Layer 0x${S.hdr.toString(16)} map: ${dirty.size} rows changed, ${blob.length} bytes (was ${oldLen})${dest === oldStart ? '' : ', moved to 0x' + dest.toString(16)}`);
+      }
+
+      // Tile graphics (hdr+0) and tile properties / collision (hdr+8): same scheme as the map rows - rewrite in place if the
+      // re-compressed data fits, otherwise move it to free space and repoint only this layer header.
+      const blobs = [
+        { what: 'tile graphics', dirty: (S) => this.tilesDirty(S), data: (S) => S.L.tileBytes, start: (S) => S.L.p[0], end: (S) => S.L.p0End, users: this.p0Users, field: 0 },
+        { what: 'tile properties', dirty: (S) => this.propsDirty(S), data: (S) => S.L.props, start: (S) => S.L.p[2], end: (S) => S.L.propsEnd, users: this.p2Users, field: 8 },
+      ];
+      const doneBlob = new Set();
+      for (const S of this.layers.values()) for (const B of blobs) {
+        if (!B.dirty(S)) continue;
+        const data = B.data(S), oldStart = B.start(S), oldLen = B.end(S) - oldStart;
+        const key = B.field + ':' + oldStart; if (doneBlob.has(key)) continue;
+        // Several layers share one blob. If every one of them was edited the same way, write it once for all of them;
+        // otherwise this layer gets its own copy and the others keep the original.
+        const users = B.users.get(oldStart) || [];
+        const group = users.length > 1 && users.every((h) => { const s2 = this.layers.get(h); return s2 && B.dirty(s2) && B.start(s2) === oldStart && same(B.data(s2), data); });
+        const targets = group ? users : [S.hdr];
+        if (group) doneBlob.add(key);
+        let blob = Rar20.encode(data);
+        if (blob.length > oldLen) { const b2 = Rar20.encode(data, 1); if (b2.length < blob.length) blob = b2; }
+        const chk = Rar20.decode(blob, 0).data;
+        if (chk.length !== data.length || chk.some((v, i) => v !== data[i])) throw new Error('internal error: ' + B.what + ' compression self-check failed');
+        const shared = users.length > 1 && !group;
+        let dest;
+        if (!shared && blob.length <= oldLen) dest = oldStart;
+        else { dest = alloc(blob.length); if (!shared) release(oldStart, oldLen); }
+        out.set(blob, dest); for (const h of targets) rom.dv.setUint32(h + B.field, BASE + dest, true);
+        report.push(`Layer${targets.length > 1 ? 's' : ''} ${targets.map((h) => '0x' + h.toString(16)).join(', ')} ${B.what}: ${blob.length} bytes (was ${oldLen})${dest === oldStart ? ', rewritten in place' : ', moved to 0x' + dest.toString(16) + (shared ? ' (own copy - other layers keep the original)' : '')}`);
+      }
+
+      for (const G of this.groups.values()) {
+        if (!this.groupChanged(G)) continue;
+        const n = G.objs.length;
+        const buf = new Uint8Array(n * 20); const dv = new DataView(buf.buffer);
+        G.objs.forEach((ob, i) => { const p = i * 20; dv.setUint32(p, ob.cls >>> 0, true); dv.setInt16(p + 4, ob.x, true); dv.setInt16(p + 6, ob.y, true); dv.setUint32(p + 8, ob.w2 >>> 0, true); dv.setUint32(p + 12, ob.w3 >>> 0, true); dv.setUint32(p + 16, ob.w4 >>> 0, true); });
+        const shared = G.rowsOff >= 0 && (this.rowsUsers.get(G.rowsOff) || []).length > 1;
+        let dest;
+        if (G.rowsOff >= 0 && !shared && n <= G.origCount) dest = G.rowsOff;
+        else { dest = alloc(Math.max(n, 1) * 20); if (G.rowsOff >= 0 && !shared) release(G.rowsOff, G.origCount * 20); }
+        out.set(buf, dest);
+        rom.dv.setUint32(G.rec + 4, BASE + dest, true); rom.dv.setUint16(G.rec + 0xC, n, true);
+        report.push(`Objects at group 0x${G.rec.toString(16)}: ${n} objects (was ${G.origCount})${dest === G.rowsOff ? '' : ', moved to 0x' + dest.toString(16)}`);
+      }
+
+      const moves = this.changedStarts();
+      if (moves.length) {
+        const cave = Starts.write(rom, this.starts.points, this.starts.hook, alloc);
+        for (const p of moves) report.push(`Stage 0x${p.stage.toString(16)} player start: (${p.loadedX}, ${p.loadedY}) -> (${p.x}, ${p.y})`);
+        if (cave >= 0 && this.starts.hook < 0) report.push(`Added the start-position hook at 0x${cave.toString(16)} (${Starts.BLOCK_SIZE} bytes, once per ROM)`);
+      }
+
+      // Per-stage object limit
+      for (const s of this.stages) {
+        let tot = 0; for (const r of s.recs) { const G = this.groups.get(r.rec); tot += G ? G.objs.length : rom.u16(r.rec + 0xC); }
+        if (tot > MAX_OBJECTS_PER_STAGE) throw new Error(`Stage 0x${s.id.toString(16)} would have ${tot} objects; the game supports at most ${MAX_OBJECTS_PER_STAGE}.`);
+      }
+
+      // Verify by re-reading what we wrote
+      const p2 = new Project(out, this.name);
+      for (const S of this.layers.values()) {
+        const mapDirty = this.layerDirtyRows(S).size > 0, tD = this.tilesDirty(S), pD = this.propsDirty(S);
+        if (!mapDirty && !tD && !pD) continue;
+        const T = p2.layer(S.hdr);
+        if (mapDirty) for (let i = 0; i < S.grid.length; i++) if (T.grid[i] !== S.grid[i]) throw new Error('verification failed: map mismatch in layer 0x' + S.hdr.toString(16));
+        if (tD && !same(T.L.tileBytes, S.L.tileBytes)) throw new Error('verification failed: tile graphics of layer 0x' + S.hdr.toString(16));
+        if (pD && !same(T.L.props, S.L.props)) throw new Error('verification failed: tile properties of layer 0x' + S.hdr.toString(16));
+      }
+      for (const G of this.groups.values()) {
+        if (!this.groupChanged(G)) continue;
+        const T = p2.group(G.rec);
+        if (T.objs.length !== G.objs.length) throw new Error('verification failed: object count');
+        G.objs.forEach((a, i) => { const b = T.objs[i]; if (a.cls !== b.cls || a.x !== b.x || a.y !== b.y || a.w2 !== b.w2 || a.w3 !== b.w3 || a.w4 !== b.w4) throw new Error('verification failed: object ' + i); });
+      }
+      for (const p of this.starts.points) {
+        const q = p2.starts.points.find((o) => o.stage === p.stage && o.index === p.index);
+        if (!q || q.x !== p.x || q.y !== p.y) throw new Error('verification failed: start position of stage 0x' + p.stage.toString(16));
+      }
+      const freeLeft =free.reduce((a, f) => a + (f.end - f.start), 0);
+      report.push(`Free ROM space left: ${freeLeft} bytes`);
+      return { bytes: out, report };
+    }
+  }
+  function same(a, b) { if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+  function add(map, key, v) { if (key < 0) return; let a = map.get(key); if (!a) map.set(key, (a = [])); if (!a.includes(v)) a.push(v); }
+
+  root.Project = Project;
+  root.MAX_OBJECTS_PER_STAGE = MAX_OBJECTS_PER_STAGE;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* editor.js */
+// Lady Sia Level Editor - UI
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const hex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n || 1, '0');
+
+  // Names for object classes I identified while reverse-engineering the game
+  const KNOWN = {
+    0x0805B3D0: 'Sia (player)', 0x0805BD68: 'Bird (Sia rides it)', 0x0805D3F8: 'Beast Sia', 0x08084494: 'Enemy bird', 0x0807FC44: 'Crystal',
+    0x08077CF4: 'Lightning rod', 0x08076F44: 'Lightning bolt', 0x0808C314: 'Pumpkin thrower', 0x0808C6C8: 'Pumpkin bomb',
+    0x08075C28: 'Minecart', 0x0809C270: 'Hook', 0x080756E4: 'Fox Lady (boss)', 0x08075740: 'Fox Lady magic ball', 0x080759BC: 'Fox Lady dog',
+    0x08096FF4: 'Walrus (boss)', 0x0809B084: 'Walrus overlay', 0x0807A5A8: 'Onimen (boss)', 0x0807BD5C: 'Demon form', 0x08099680: 'Shrink bolt',
+    0x08099A64: 'Onimen projectile',
+  };
+  const STAGE_NAMES = {
+    0x10: 'Level 1 (start)', 0x11: 'Level 1 - Jail / castle', 0x12: 'Level 1 (b)', 0x19: 'Level 4 / Airport (sky)', 0x24: 'Snowy Mountain boss (walrus)',
+    0x28: 'Gremlins Machine', 0x2B: 'Fox Lady boss', 0x30: "T'soa Camp", 0x32: 'Onimen fight 1', 0x33: 'Onimen (demon form)', 0x40: 'Credits',
+  };
+  let userNames = {};
+  try { userNames = JSON.parse(localStorage.getItem('lsia_names') || '{}'); } catch (e) { userNames = {}; }
+  let userBanks = {};
+  try { userBanks = JSON.parse(localStorage.getItem('lsia_banks') || '{}'); } catch (e) { userBanks = {}; }
+  const clsName = (c) => userNames[c] || KNOWN[c] || ('Object ' + hex(c & 0xFFFFFF, 6));
+
+  const E = {
+    proj: null, stage: null, g: 0, S: null, pal: null, rec: null, G: null,
+    tool: 'objects', zoom: 2, show: { objs: true, col: false, grid: false, screen: false, sprites: true, labels: true, used: false },
+    brush: { tile: -1, bank: -1, fh: false, fv: false }, // bank -1 = auto
+    layerCv: null, colCv: null, tp: null, usage: null,
+    sel: -1, stSel: -1, region: null, clip: null, pasting: false, placeCls: 0, cat: null,
+    undo: [], redo: [], drag: null, space: false, mouse: { x: 0, y: 0, in: false }, spriteCache: new Map(),
+  };
+
+  // ---------------------------------------------------------------- history
+  function push(cmd) { cmd.redo(); E.undo.push(cmd); E.redo.length = 0; syncButtons(); markDirtyUI(); }
+  function undo() { const c = E.undo.pop(); if (!c) return; c.undo(); E.redo.push(c); syncButtons(); redraw(); refreshObjList(); refreshInspector(); }
+  function redo() { const c = E.redo.pop(); if (!c) return; c.redo(); E.undo.push(c); syncButtons(); redraw(); refreshObjList(); refreshInspector(); }
+  function syncButtons() {
+    $('btnUndo').disabled = !E.undo.length; $('btnRedo').disabled = !E.redo.length;
+    $('btnSave').disabled = !E.proj;
+  }
+  function markDirtyUI() { msg(''); }
+  function msg(t, warn) { const m = $('st-msg'); m.textContent = t; m.className = warn ? 'warn' : 'msg'; }
+
+  // ---------------------------------------------------------------- loading
+  // "Open ROM" is a <label for="file">, so the browser opens the chooser itself. Enter/Space on the focused label works too.
+  $('btnOpen').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+  $('file').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) await loadFile(f);
+    try { e.target.value = ''; } catch (err) { /* so choosing the same file again fires change */ }
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+  async function loadFile(f) {
+    try {
+      msg('Loading ' + f.name + '…');
+      await new Promise((r) => setTimeout(r, 0)); // let the message paint before the heavy parsing starts
+      const buf = new Uint8Array(await f.arrayBuffer());
+      if (buf.length < 0x300000 || buf.length > 0x2000000) throw new Error('This does not look like a Lady Sia ROM (unexpected file size).');
+      const code = String.fromCharCode(...buf.slice(0xAC, 0xB0));
+      const proj = new Project(buf, f.name);
+      if (proj.stages.length < 40) throw new Error('Could not find the level table - is this really Lady Sia (GBA)?' + (code ? ' (game code ' + code + ')' : ''));
+      E.proj = proj; E.undo.length = 0; E.redo.length = 0; E.spriteCache.clear(); E.gridBuilt = false; E.placeCls = 0;
+      buildCatalogue();
+      $('romname').textContent = f.name; $('empty').style.display = 'none';
+      fillStageList(); syncButtons();
+      const first = proj.stages.find((s) => s.id === 0x11) || proj.stages[0];
+      $('stagesel').value = first.id; selectStage(first.id);
+      updateFree();
+      msg('Loaded ' + f.name + ' (' + proj.stages.length + ' stages)');
+    } catch (err) { console.error(err); msg(err.message, true); alert(err.message); }
+  }
+
+  function fillStageList() {
+    const sel = $('stagesel'); sel.innerHTML = '';
+    for (const s of E.proj.stages) {
+      const o = document.createElement('option'); o.value = s.id;
+      let size = '';
+      const h0 = s.recs[0] && s.recs[0].hdr; if (h0 >= 0) size = '  [' + E.proj.rom.u16(h0 + 0x10) + '×' + E.proj.rom.u16(h0 + 0x12) + ']';
+      o.textContent = '0x' + hex(s.id, 2) + (STAGE_NAMES[s.id] ? '  ' + STAGE_NAMES[s.id] : '') + size;
+      sel.appendChild(o);
+    }
+  }
+  $('stagesel').onchange = (e) => selectStage(parseInt(e.target.value, 10));
+
+  function buildCatalogue() {
+    const cat = new Map();
+    for (const s of E.proj.stages) for (const r of s.recs) {
+      const G = E.proj.group(r.rec);
+      for (const o of G.objs) { let c = cat.get(o.cls); if (!c) cat.set(o.cls, (c = { cls: o.cls, count: 0, tmpl: { ...o }, stages: new Set() })); c.count++; c.stages.add(s.id); }
+    }
+    E.cat = cat;
+  }
+
+  // ---------------------------------------------------------------- stage / layer
+  function selectStage(id) {
+    const s = E.proj.stage(id); E.stage = s; E.pal = E.proj.palette(s);
+    $('stageinfo').innerHTML = '';
+    const L = $('layers'); L.innerHTML = '';
+    s.recs.forEach((r, i) => {
+      if (r.hdr < 0) return;
+      const w = E.proj.rom.u16(r.hdr + 0x10), h = E.proj.rom.u16(r.hdr + 0x12);
+      const b = document.createElement('button'); b.textContent = 'L' + i; b.title = 'Layer ' + i + ' (' + w + '×' + h + ' tiles)';
+      b.onclick = () => selectLayer(i); b.dataset.i = i; L.appendChild(b);
+    });
+    selectLayer(0);
+  }
+
+  function selectLayer(g) {
+    const s = E.stage; const r = s.recs[g]; if (!r || r.hdr < 0) return;
+    E.g = g; E.rec = r; E.S = E.proj.layer(r.hdr); E.G = E.proj.group(r.rec); E.sel = -1; E.stSel = -1; E.region = null; E.pasting = false;
+    for (const b of $('layers').children) b.classList.toggle('on', +b.dataset.i === g);
+    const S = E.S;
+    $('layerinfo').innerHTML = S.width + '×' + S.height + ' tiles (' + (S.width * 8) + '×' + (S.height * 8) + ' px)<br>' + S.L.tileCount + ' tiles, ' + S.L.bpp + 'bpp';
+    const users = (E.proj.layerUsers.get(r.hdr) || []).filter((x) => x !== s.id);
+    let html = '';
+    if (users.length) html += '<div class="warnbox">This map is also used by stage' + (users.length > 1 ? 's ' : ' ') + users.map((x) => '0x' + hex(x, 2)).join(', ') + '. Changing it changes those too.</div>';
+    if (g > 0) html += '<div class="warnbox">This is a background layer (scrolls slower than the level). Object positions are relative to layer 0.</div>';
+    $('stageinfo').innerHTML = html;
+    const nst = starts().length; $('btnStart').disabled = !nst;
+    $('btnStart').textContent = nst > 1 ? 'Player starts (' + nst + ')' : nst ? 'Player start' : 'No editable start';
+    buildLayerCanvas(); buildUsage(); drawSheet(); sizeSpacer(); refreshObjList(); refreshInspector(); refreshInfoPane(); redraw();
+    $('view').scrollLeft = 0; $('view').scrollTop = 0;
+    updateBrushUI();
+  }
+
+  function buildLayerCanvas() {
+    const S = E.S, W = S.width * 8, H = S.height * 8;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    E.layerCv = cv; E.tp = Render.makeTileRenderer(S.L, E.pal);
+    const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H); const d = img.data;
+    for (let ty = 0; ty < S.height; ty++) for (let tx = 0; tx < S.width; tx++) {
+      const e = S.grid[ty * S.width + tx]; if (!e) continue;
+      const px = E.tp(e);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const s = (y * 8 + x) * 4; if (!px[s + 3]) continue;
+        const o = ((ty * 8 + y) * W + tx * 8 + x) * 4; d[o] = px[s]; d[o + 1] = px[s + 1]; d[o + 2] = px[s + 2]; d[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    buildColCanvas();
+  }
+
+  function shapeOf(idx) { const L = E.S.L; return L.props && idx < L.tileCount ? L.props[idx] : 0; }
+  function typeOf(idx) { const L = E.S.L; if (!L.props || idx >= L.tileCount) return 0; return (L.props[L.tileCount + (idx >> 1)] >> ((idx & 1) ? 4 : 0)) & 15; }
+  const TYPE_COL = ['#ff3b3b', '#3bd1ff', '#ffd93b', '#a0ff3b', '#ff3bd9', '#9b6bff', '#ff9b3b', '#3bffb0', '#ffffff', '#ff6b6b', '#6bffea', '#c8ff6b', '#ff6bc8', '#b06bff', '#6bb0ff', '#ffb06b'];
+  function colCell(ctx, tx, ty, e) {
+    ctx.clearRect(tx * 8, ty * 8, 8, 8);
+    if (!e) return; const idx = e & 0x3FF; if (shapeOf(idx) < 4) return;
+    ctx.fillStyle = TYPE_COL[typeOf(idx)]; ctx.globalAlpha = 0.45; ctx.fillRect(tx * 8, ty * 8, 8, 8); ctx.globalAlpha = 1;
+  }
+  function buildColCanvas() {
+    const S = E.S; const cv = document.createElement('canvas'); cv.width = S.width * 8; cv.height = S.height * 8; E.colCv = cv;
+    const ctx = cv.getContext('2d');
+    for (let ty = 0; ty < S.height; ty++) for (let tx = 0; tx < S.width; tx++) colCell(ctx, tx, ty, S.grid[ty * S.width + tx]);
+  }
+
+  function buildUsage() { // most common palette bank + flips per tile index
+    const S = E.S, cnt = new Map();
+    for (let i = 0; i < S.grid.length; i++) { const e = S.grid[i]; if (!e) continue; const k = e & 0x3FF; let m = cnt.get(k); if (!m) cnt.set(k, (m = new Map())); m.set(e >> 12, (m.get(e >> 12) || 0) + 1); }
+    E.useCount = new Map(); // tile index -> number of map cells using it (kept up to date by setCell)
+    for (const [k, m] of cnt) { let n = 0; for (const v of m.values()) n += v; E.useCount.set(k, n); }
+    E.usage = new Map(); const tot = new Map();
+    for (const [k, m] of cnt) { let best = 0, bn = -1; for (const [b, n] of m) { tot.set(b, (tot.get(b) || 0) + n); if (n > bn) { bn = n; best = b; } } E.usage.set(k, best); }
+    let b0 = 0, bn = -1; for (const [b, n] of tot) if (n > bn) { bn = n; b0 = b; } E.defBank = b0;
+    const sel = $('bank'); sel.innerHTML = '<option value="-1">Auto (as used in level)</option>';
+    for (let b = 0; b < 16; b++) sel.innerHTML += '<option value="' + b + '">Palette ' + b + '</option>';
+    sel.value = String(E.brush.bank);
+  }
+  function bankFor(idx) { return E.brush.bank >= 0 ? E.brush.bank : (E.usage.has(idx) ? E.usage.get(idx) : E.defBank || 0); }
+  function brushEntry() { const b = E.brush; if (b.tile < 0) return 0; return b.tile | (b.fh ? 0x400 : 0) | (b.fv ? 0x800 : 0) | (bankFor(b.tile) << 12); }
+
+  // ---------------------------------------------------------------- tile sheet
+  const SHEET_COLS = 16, SHEET_Z = 2;
+  const useOf = (i) => (E.useCount && E.useCount.get(i)) || 0;
+  let sheetTimer = 0;
+  function drawSheetSoon() { if (!sheetTimer) sheetTimer = setTimeout(() => { sheetTimer = 0; if (E.S) drawSheet(); }, 120); } // live updates while painting
+  function drawSheet() {
+    const S = E.S, n = S.L.tileCount, rows = Math.ceil(n / SHEET_COLS), cv = $('sheet');
+    cv.width = SHEET_COLS * 8 * SHEET_Z; cv.height = rows * 8 * SHEET_Z;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#0e1015'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const t = document.createElement('canvas'); t.width = 8; t.height = 8; const tc = t.getContext('2d'); const id = tc.createImageData(8, 8);
+    ctx.imageSmoothingEnabled = false;
+    for (let i = 0; i < n; i++) {
+      const px = E.tp(i | (bankFor(i) << 12)); id.data.set(px); tc.putImageData(id, 0, 0);
+      ctx.drawImage(t, (i % SHEET_COLS) * 8 * SHEET_Z, ((i / SHEET_COLS) | 0) * 8 * SHEET_Z, 8 * SHEET_Z, 8 * SHEET_Z);
+      if (shapeOf(i) >= 4 && E.show.col) { ctx.fillStyle = TYPE_COL[typeOf(i)]; ctx.globalAlpha = .4; ctx.fillRect((i % SHEET_COLS) * 8 * SHEET_Z, ((i / SHEET_COLS) | 0) * 8 * SHEET_Z, 8 * SHEET_Z, 8 * SHEET_Z); ctx.globalAlpha = 1; }
+    }
+    let used = 0; for (let i = 0; i < n; i++) if (useOf(i)) used++;
+    if (E.show.used) {
+      const T = 8 * SHEET_Z;
+      for (let i = 0; i < n; i++) {
+        const x = (i % SHEET_COLS) * T, y = ((i / SHEET_COLS) | 0) * T;
+        if (useOf(i)) { ctx.strokeStyle = '#4ec9b0'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, T - 1, T - 1); }
+        else { ctx.fillStyle = 'rgba(14,16,21,.78)'; ctx.fillRect(x, y, T, T); }
+      }
+      $('usedinfo').textContent = used + ' of ' + n + ' tiles are used by this layer\'s map (' + (n - used) + ' unused - dimmed). Tile 0 is the empty cell.';
+    } else $('usedinfo').textContent = '';
+    if (E.brush.tile >= 0 && E.brush.tile < n) {
+      ctx.strokeStyle = '#f2a33a'; ctx.lineWidth = 2;
+      ctx.strokeRect((E.brush.tile % SHEET_COLS) * 8 * SHEET_Z + 1, ((E.brush.tile / SHEET_COLS) | 0) * 8 * SHEET_Z + 1, 8 * SHEET_Z - 2, 8 * SHEET_Z - 2);
+    }
+  }
+  function sheetTile(ev) {
+    const r = $('sheet').getBoundingClientRect(); const x = ((ev.clientX - r.left) / (r.width / (SHEET_COLS * 8 * SHEET_Z))) | 0, y = ((ev.clientY - r.top) / (r.height / ($('sheet').height))) | 0;
+    return Math.floor(y / (8 * SHEET_Z)) * SHEET_COLS + Math.floor(x / (8 * SHEET_Z));
+  }
+  $('sheet').onmousemove = (ev) => { const i = sheetTile(ev); if (i >= 0 && i < E.S.L.tileCount) $('tileinfo').textContent = 'Tile ' + i + ' · ' + (useOf(i) ? 'used ' + useOf(i) + '×' : 'not used') + ' · collision shape ' + shapeOf(i) + (shapeOf(i) >= 4 ? ' (solid, type ' + typeOf(i) + ')' : ' (none)'); };
+  $('sheet').onclick = (ev) => { const i = sheetTile(ev); if (i >= 0 && i < E.S.L.tileCount) { E.brush.tile = i; setTool('pencil'); updateBrushUI(); drawSheet(); } };
+  $('sheet').ondblclick = (ev) => { const i = sheetTile(ev); if (i >= 0 && i < E.S.L.tileCount) { E.brush.tile = i; updateBrushUI(); drawSheet(); openTileEditor(i); } };
+  $('btnEditTile').onclick = () => openTileEditor();
+  $('tgUsed').onclick = toggleUsed;
+  function toggleUsed() { E.show.used = !E.show.used; $('tgUsed').classList.toggle('on', E.show.used); if (E.S) { showPane('tiles'); drawSheet(); } }
+
+  // ---------------------------------------------------------------- tile editor
+  function openTileEditor(tile) {
+    if (!E.S) { msg('Open a ROM first.', true); return; }
+    if (tile === undefined) { tile = E.brush.tile; if (tile < 0) { let f = 1; for (let i = 1; i < E.S.L.tileCount; i++) if (useOf(i)) { f = i; break; } tile = f; } }
+    const S = E.S, L = S.L, sharers = E.proj.tileSharers(S), pSharers = L.props ? E.proj.propSharers(S) : [];
+    const where = (h) => (E.proj.layerUsers.get(h) || []).map((id) => { const g = E.proj.stage(id).recs.findIndex((r) => r.hdr === h); return '0x' + hex(id, 2) + ' L' + g; }).join(', ');
+    const others = [...new Set([...sharers, ...pSharers])];
+    let note = '';
+    if (others.length) note += '<div class="warnbox">This tile set is also used by: ' + others.map((h) => esc(where(h) || '0x' + hex(h))).join('; ') + '.<br>' +
+      '<label><input type="checkbox" id="te-all" checked> Change them too (recommended)</label><br><span class="hint">Ticked: they get the same edit and the tile set is written once. Unticked: this layer gets its own copy of the tile set, which uses a large part of the free space left in the ROM.</span></div>';
+    else if ((E.proj.layerUsers.get(S.hdr) || []).length > 1) note += '<div class="warnbox">This layer is shared by stages ' + E.proj.layerUsers.get(S.hdr).map((x) => '0x' + hex(x, 2)).join(', ') + ' - they all get your changes.</div>';
+    TileEditor.open({
+      S, pal: E.pal, tile, bank: bankFor(tile), bankOf: bankFor, count: useOf, sharedNote: note,
+      onApply(change, o) {
+        // the layers (other than this one) that receive the same edit, each with the part of the change that applies to it
+        const targets = [{ L, ch: change }];
+        if (o && o.all) {
+          for (const h of sharers) targets.push({ L: E.proj.layer(h).L, ch: { tiles: change.tiles, props: [] } });
+          for (const h of pSharers) { const t = targets.find((x) => x.L === E.proj.layer(h).L); if (t) t.ch = { tiles: t.ch.tiles, props: change.props }; else targets.push({ L: E.proj.layer(h).L, ch: { tiles: [], props: change.props } }); }
+        }
+        const run = (fwd) => { for (const t of targets) TileEditor.applyChange(t.L, t.ch, fwd); refreshTiles(); };
+        push({ label: 'Edit tiles', redo() { run(true); }, undo() { run(false); } });
+        msg('Edited ' + change.tiles.length + ' tile(s)' + (change.props.length ? ' and ' + change.props.length + ' collision value(s)' : '') + (targets.length > 1 ? ' in ' + targets.length + ' layers' : '') + '. Save ROM… to write them.');
+      },
+    });
+    $('dlg').dataset.modal = '1';
+  }
+  /** after tile graphics / collision changed: rebuild everything that is drawn from them */
+  function refreshTiles() {
+    if (!E.S) return;
+    E.tp = Render.makeTileRenderer(E.S.L, E.pal); tileCache.clear();
+    buildLayerCanvas(); drawSheet(); updateBrushUI(); redraw();
+  }
+  $('bank').onchange = (e) => { E.brush.bank = parseInt(e.target.value, 10); updateBrushUI(); drawSheet(); };
+  $('flipH').onclick = () => { E.brush.fh = !E.brush.fh; updateBrushUI(); };
+  $('flipV').onclick = () => { E.brush.fv = !E.brush.fv; updateBrushUI(); };
+  function updateBrushUI() {
+    $('flipH').classList.toggle('on', E.brush.fh); $('flipV').classList.toggle('on', E.brush.fv);
+    const c = $('brushprev'); const ctx = c.getContext('2d'); ctx.clearRect(0, 0, 8, 8);
+    if (E.brush.tile >= 0 && E.tp) { const id = ctx.createImageData(8, 8); id.data.set(E.tp(brushEntry())); ctx.putImageData(id, 0, 0); }
+    $('brushinfo').textContent = E.brush.tile >= 0 ? 'Tile ' + E.brush.tile + ' · palette ' + bankFor(E.brush.tile) : 'Pick a tile below (or Alt+click the map)';
+  }
+
+  // ---------------------------------------------------------------- view geometry / drawing
+  const view = $('view'), cv = $('cv'), ctx = cv.getContext('2d');
+  function sizeSpacer() {
+    if (!E.S) return; const z = E.zoom; $('spacer').style.width = (E.S.width * 8 * z) + 'px'; $('spacer').style.height = (E.S.height * 8 * z) + 'px';
+    $('zoomlbl').textContent = z + '×';
+  }
+  function resizeCanvas() { const w = view.clientWidth, h = view.clientHeight; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } redraw(); }
+  new ResizeObserver(resizeCanvas).observe(view);
+  view.addEventListener('scroll', () => redraw());
+
+  function w2s(x, y) { return [x * E.zoom - view.scrollLeft, y * E.zoom - view.scrollTop]; }
+  function s2w(sx, sy) { return [(sx + view.scrollLeft) / E.zoom, (sy + view.scrollTop) / E.zoom]; }
+
+  function spriteFor(cls) {
+    let s = E.spriteCache.get(cls);
+    if (s !== undefined) return s;
+    const sp = Sprites.classSprite(E.proj.rom, cls); s = null;
+    if (sp) {
+      const bank = userBanks[cls]; const pal = bank !== undefined && bank >= 0 && E.pal ? E.pal.colors.slice(256 + bank * 16, 256 + bank * 16 + 16) : null;
+      s = { sp, cv: Sprites.spriteCanvas(sp, pal, (cls >>> 4) % 360) };
+    }
+    E.spriteCache.set(cls, s); return s;
+  }
+  function objBox(o) {
+    const s = spriteFor(o.cls);
+    if (s && E.show.sprites) return { x: o.x + s.sp.x0, y: o.y + s.sp.y0, w: s.sp.w, h: s.sp.h };
+    return { x: o.x - 8, y: o.y - 8, w: 16, h: 16 };
+  }
+
+  let raf = 0;
+  function redraw() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+  function draw() {
+    const W = cv.width, H = cv.height; ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0e1015'; ctx.fillRect(0, 0, W, H);
+    if (!E.S) return;
+    const z = E.zoom, S = E.S, sl = view.scrollLeft, st = view.scrollTop;
+    const mw = S.width * 8 * z, mh = S.height * 8 * z;
+    const bg = E.pal ? E.pal.colors[0] : [74, 111, 176];
+    ctx.fillStyle = 'rgb(' + bg.join(',') + ')'; ctx.fillRect(-sl, -st, mw, mh);
+    ctx.imageSmoothingEnabled = false;
+    // visible source rect
+    const sx = Math.max(0, Math.floor(sl / z)), sy = Math.max(0, Math.floor(st / z));
+    const sw = Math.min(S.width * 8 - sx, Math.ceil(W / z) + 2), sh = Math.min(S.height * 8 - sy, Math.ceil(H / z) + 2);
+    if (sw > 0 && sh > 0) {
+      ctx.drawImage(E.layerCv, sx, sy, sw, sh, sx * z - sl, sy * z - st, sw * z, sh * z);
+      if (E.show.col) ctx.drawImage(E.colCv, sx, sy, sw, sh, sx * z - sl, sy * z - st, sw * z, sh * z);
+    }
+    if (E.show.grid && z >= 2) {
+      ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; ctx.beginPath();
+      const t0x = Math.floor(sl / (8 * z)), t1x = Math.min(S.width, Math.ceil((sl + W) / (8 * z)));
+      const t0y = Math.floor(st / (8 * z)), t1y = Math.min(S.height, Math.ceil((st + H) / (8 * z)));
+      for (let x = t0x; x <= t1x; x++) { const px = Math.round(x * 8 * z - sl) + .5; ctx.moveTo(px, Math.max(0, -st)); ctx.lineTo(px, Math.min(H, mh - st)); }
+      for (let y = t0y; y <= t1y; y++) { const py = Math.round(y * 8 * z - st) + .5; ctx.moveTo(Math.max(0, -sl), py); ctx.lineTo(Math.min(W, mw - sl), py); }
+      ctx.stroke();
+    }
+    if (E.show.screen) {
+      ctx.strokeStyle = 'rgba(78,201,176,.55)'; ctx.setLineDash([6, 4]); ctx.beginPath();
+      for (let x = 0; x <= S.width * 8; x += 240) { const px = Math.round(x * z - sl) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, H); }
+      for (let y = 0; y <= S.height * 8; y += 160) { const py = Math.round(y * z - st) + .5; ctx.moveTo(0, py); ctx.lineTo(W, py); }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    // map border
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.strokeRect(-sl + .5, -st + .5, mw, mh);
+
+    if (E.show.objs && E.G) drawObjects();
+    drawStarts();
+    drawOverlays();
+  }
+
+  // ---------------------------------------------------------------- player start points
+  const PLAYER_CLS = 0x0805B3D0;
+  const starts = () => (E.proj && E.stage ? E.proj.stageStarts(E.stage.id) : []);
+  const startsShown = () => E.g === 0 && E.show.objs; // positions are in layer 0 pixels
+  const startBox = (p) => ({ x: p.x - 12, y: p.y - 40, w: 24, h: 40 }); // the stored point is at Sia's feet
+  const startTag = (p, n) => (n > 1 ? 'START ' + (p.index + 1) : 'START');
+  function firstScreen(p) { // where the camera begins: Sia 120 px from the left, 100 px from the top, kept inside the map
+    const cl = (v, max) => Math.max(0, Math.min(Math.max(0, max), v));
+    return { x: cl(p.x - 120, E.S.width * 8 - 240), y: cl(p.y - 100, E.S.height * 8 - 160), w: 240, h: 160 };
+  }
+  function drawStarts() {
+    if (!startsShown()) return;
+    const z = E.zoom, list = starts(); ctx.font = 'bold 11px Segoe UI, sans-serif'; ctx.textBaseline = 'top';
+    list.forEach((p, i) => {
+      const sel = i === E.stSel, col = sel ? '#f2a33a' : '#5dff7a';
+      if (sel) {
+        const f = firstScreen(p); const [fx, fy] = w2s(f.x, f.y);
+        ctx.strokeStyle = '#5dff7a'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.strokeRect(fx, fy, f.w * z, f.h * z); ctx.setLineDash([]);
+        ctx.fillStyle = '#5dff7a'; ctx.fillText('first screen (approx.)', fx + 4, fy + 4);
+      }
+      const b = startBox(p); const [px, py] = w2s(b.x, b.y);
+      ctx.fillStyle = sel ? 'rgba(242,163,58,.35)' : 'rgba(93,255,122,.28)'; ctx.fillRect(px, py, b.w * z, b.h * z);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(px, py, b.w * z, b.h * z);
+      const [ox, oy] = w2s(p.x, p.y);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox - 6, oy - 9); ctx.lineTo(ox + 6, oy - 9); ctx.fill();
+      const t = startTag(p, list.length); const tw = ctx.measureText(t).width + 6;
+      ctx.fillStyle = 'rgba(10,12,16,.85)'; ctx.fillRect(px - 1, py - 15, tw, 14); ctx.fillStyle = col; ctx.fillText(t, px + 2, py - 14);
+    });
+  }
+  function hitStart(wx, wy) {
+    if (!startsShown()) return -1;
+    return starts().findIndex((p) => { const b = startBox(p); return wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h; });
+  }
+  function selectStart(i) { E.stSel = i; E.sel = -1; refreshObjList(); refreshInspector(); if (i >= 0) showPane('objects'); redraw(); }
+  function clampStart(x, y) { return [Math.max(0, Math.min(E.S.width * 8 - 1, x)), Math.max(0, Math.min(E.S.height * 8 - 1, y))]; }
+  function moveStart(p, nx, ny, label) {
+    const ox = p.x, oy = p.y; if (ox === nx && oy === ny) return;
+    push({ label, redo() { p.x = nx; p.y = ny; }, undo() { p.x = ox; p.y = oy; } });
+  }
+  function showStart(i) {
+    if (E.g !== 0) selectLayer(0);
+    if (!E.show.objs) $('tgObjs').click();
+    setTool('objects'); selectStart(i); const p = starts()[i]; centerOn(p.x, p.y - 20); refreshInfoPane();
+  }
+  $('btnStart').onclick = () => { const n = starts().length; if (n) showStart(E.stSel >= 0 ? (E.stSel + 1) % n : 0); };
+  function startInspector(box, p, light) {
+    const key = 'start' + E.stage.id + '.' + p.index;
+    if (light && box.dataset.i === key) { box.querySelector('[data-f=sx]').value = p.x; box.querySelector('[data-f=sy]').value = p.y; return; }
+    box.dataset.i = key; box.className = '';
+    const n = starts().length;
+    box.innerHTML =
+      '<div class="field"><label>Object</label><span><b>Player start' + (n > 1 ? ' ' + (p.index + 1) + ' of ' + n : '') + '</b></span></div>' +
+      '<div class="field"><label>X</label><input type="number" data-f="sx" value="' + p.x + '"></div>' +
+      '<div class="field"><label>Y</label><input type="number" data-f="sy" value="' + p.y + '"></div>' +
+      '<div class="row"><button data-f="reset"' + (p.x === p.ox && p.y === p.oy ? ' disabled' : '') + '>Reset to game default (' + p.ox + ', ' + p.oy + ')</button></div>' +
+      '<div class="hint">The point is at Sia\'s feet: put it on or just above solid ground (turn on Collision to check). Objects that end up inside the dashed first screen will <b>not</b> appear when the stage starts.</div>' +
+      (n > 1 ? '<div class="warnbox">This stage has ' + n + ' start points. The game chooses one from its entry-point number (this one: ' + p.entries.filter((k) => k < 12).join(', ') + (p.entries.includes(12) ? ' and any higher' : '') + ').</div>' : '');
+    box.querySelectorAll('input').forEach((el) => el.onchange = () => {
+      const v = parseInt(el.value, 10); if (isNaN(v)) { el.value = el.dataset.f === 'sx' ? p.x : p.y; return; }
+      const [nx, ny] = clampStart(el.dataset.f === 'sx' ? v : p.x, el.dataset.f === 'sy' ? v : p.y);
+      moveStart(p, nx, ny, 'Edit player start'); box.dataset.i = ''; refreshInspector(); redraw();
+    });
+    box.querySelector('[data-f=reset]').onclick = () => { moveStart(p, p.ox, p.oy, 'Reset player start'); box.dataset.i = ''; refreshInspector(); redraw(); };
+  }
+
+  function drawObjects() {
+    const z = E.zoom; const objs = E.G.objs; ctx.font = '11px Segoe UI, sans-serif'; ctx.textBaseline = 'top';
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i]; const b = objBox(o); const [px, py] = w2s(b.x, b.y); const pw = b.w * z, ph = b.h * z;
+      if (px > cv.width || py > cv.height || px + pw < 0 || py + ph < 0) continue;
+      const s = spriteFor(o.cls);
+      if (s && E.show.sprites) { ctx.globalAlpha = .92; ctx.drawImage(s.cv, px, py, pw, ph); ctx.globalAlpha = 1; }
+      const hue = (o.cls >>> 4) % 360, sel = i === E.sel;
+      ctx.strokeStyle = sel ? '#f2a33a' : 'hsla(' + hue + ',75%,62%,.85)'; ctx.lineWidth = sel ? 2 : 1;
+      ctx.strokeRect(px + .5, py + .5, pw, ph);
+      const [ox, oy] = w2s(o.x, o.y);
+      ctx.fillStyle = sel ? '#f2a33a' : 'hsl(' + hue + ',75%,62%)'; ctx.fillRect(ox - 2, oy - 2, 5, 5);
+      if (E.show.labels && (z >= 2 || sel)) {
+        const t = clsName(o.cls); ctx.fillStyle = 'rgba(10,12,16,.75)'; const tw = ctx.measureText(t).width + 6; ctx.fillRect(px, py - 14, tw, 13);
+        ctx.fillStyle = sel ? '#f2a33a' : '#e8edf7'; ctx.fillText(t, px + 3, py - 13);
+      }
+    }
+  }
+
+  function drawOverlays() {
+    const z = E.zoom, S = E.S;
+    if (E.region) { const r = E.region; const [x, y] = w2s(r.x0 * 8, r.y0 * 8); ctx.strokeStyle = '#4ec9b0'; ctx.setLineDash([5, 3]); ctx.lineWidth = 2; ctx.strokeRect(x, y, (r.x1 - r.x0 + 1) * 8 * z, (r.y1 - r.y0 + 1) * 8 * z); ctx.setLineDash([]); ctx.fillStyle = 'rgba(78,201,176,.12)'; ctx.fillRect(x, y, (r.x1 - r.x0 + 1) * 8 * z, (r.y1 - r.y0 + 1) * 8 * z); }
+    if (!E.mouse.in) return;
+    const [wx, wy] = s2w(E.mouse.x, E.mouse.y); const tx = Math.floor(wx / 8), ty = Math.floor(wy / 8);
+    if (E.drag && E.drag.type === 'rect') {
+      const r = rectOf(E.drag.tx0, E.drag.ty0, tx, ty); const [x, y] = w2s(r.x0 * 8, r.y0 * 8);
+      ctx.strokeStyle = '#f2a33a'; ctx.lineWidth = 2; ctx.strokeRect(x, y, (r.x1 - r.x0 + 1) * 8 * z, (r.y1 - r.y0 + 1) * 8 * z);
+    } else if (E.drag && E.drag.type === 'marquee') {
+      const r = rectOf(E.drag.tx0, E.drag.ty0, tx, ty); const [x, y] = w2s(r.x0 * 8, r.y0 * 8);
+      ctx.strokeStyle = '#4ec9b0'; ctx.lineWidth = 2; ctx.strokeRect(x, y, (r.x1 - r.x0 + 1) * 8 * z, (r.y1 - r.y0 + 1) * 8 * z);
+    }
+    if (E.pasting && E.clip) {
+      const [x, y] = w2s(tx * 8, ty * 8); ctx.globalAlpha = .75;
+      const c = clipCanvas(); ctx.drawImage(c, x, y, E.clip.w * 8 * z, E.clip.h * 8 * z); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#4ec9b0'; ctx.lineWidth = 2; ctx.strokeRect(x, y, E.clip.w * 8 * z, E.clip.h * 8 * z);
+    } else if (['pencil', 'rect', 'fill'].includes(E.tool) && E.brush.tile >= 0 && tx >= 0 && ty >= 0 && tx < S.width && ty < S.height) {
+      const [x, y] = w2s(tx * 8, ty * 8); const t = tileCanvas(brushEntry()); ctx.globalAlpha = .7; ctx.drawImage(t, x, y, 8 * z, 8 * z); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#f2a33a'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, 8 * z - 1, 8 * z - 1);
+    } else if (['eraser', 'pick', 'marquee'].includes(E.tool) && tx >= 0 && ty >= 0 && tx < S.width && ty < S.height) {
+      const [x, y] = w2s(tx * 8, ty * 8); ctx.strokeStyle = E.tool === 'eraser' ? '#e5534b' : '#fff'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, 8 * z - 1, 8 * z - 1);
+    } else if (E.tool === 'place' && E.placeCls) {
+      const s = spriteFor(E.placeCls); const [x, y] = w2s(wx, wy);
+      if (s) { ctx.globalAlpha = .7; ctx.drawImage(s.cv, x + s.sp.x0 * z, y + s.sp.y0 * z, s.sp.w * z, s.sp.h * z); ctx.globalAlpha = 1; }
+      ctx.fillStyle = '#f2a33a'; ctx.fillRect(x - 3, y - 3, 7, 7);
+    }
+  }
+  const tileCache = new Map();
+  function tileCanvas(entry) {
+    const key = entry + '/' + E.S.hdr + '/' + E.stage.id; let c = tileCache.get(key); if (c) return c;
+    c = document.createElement('canvas'); c.width = 8; c.height = 8; const x = c.getContext('2d'); const id = x.createImageData(8, 8); id.data.set(E.tp(entry)); x.putImageData(id, 0, 0); tileCache.set(key, c); return c;
+  }
+  function clipCanvas() {
+    const c = document.createElement('canvas'); c.width = E.clip.w * 8; c.height = E.clip.h * 8; const x = c.getContext('2d');
+    for (let j = 0; j < E.clip.h; j++) for (let i = 0; i < E.clip.w; i++) { const e = E.clip.data[j * E.clip.w + i]; if (e) x.drawImage(tileCanvas(e), i * 8, j * 8); }
+    return c;
+  }
+  const rectOf = (ax, ay, bx, by) => ({ x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) });
+
+  // ---------------------------------------------------------------- tile editing
+  function applyTile(tx, ty, e, stroke) {
+    const S = E.S; if (tx < 0 || ty < 0 || tx >= S.width || ty >= S.height) return;
+    const i = ty * S.width + tx, old = S.grid[i]; if (old === e) return;
+    if (stroke) { const ex = stroke.get(i); if (ex) ex[1] = e; else stroke.set(i, [old, e]); }
+    setCell(i, e);
+  }
+  function setCell(i, e) {
+    const S = E.S, prev = S.grid[i]; S.grid[i] = e; S.dirty.add((i / S.width) | 0);
+    if (E.useCount && prev !== e) { // keep the "used tiles" counts current while painting
+      if (prev) { const k = prev & 0x3FF, n = (E.useCount.get(k) || 1) - 1; if (n > 0) E.useCount.set(k, n); else E.useCount.delete(k); }
+      if (e) E.useCount.set(e & 0x3FF, (E.useCount.get(e & 0x3FF) || 0) + 1);
+      if (E.show.used) drawSheetSoon();
+    }
+    const tx = i % S.width, ty = (i / S.width) | 0;
+    const c = E.layerCv.getContext('2d'); c.clearRect(tx * 8, ty * 8, 8, 8);
+    if (e) { const id = c.createImageData(8, 8); id.data.set(E.tp(e)); const t = tileCanvas(e); c.drawImage(t, tx * 8, ty * 8); }
+    colCell(E.colCv.getContext('2d'), tx, ty, e);
+  }
+  function commitStroke(stroke, label) {
+    if (!stroke.size) return; const S = E.S;
+    const arr = [...stroke].filter(([i, v]) => v[0] !== v[1]); if (!arr.length) return;
+    const stage = E.stage;
+    E.undo.push({ label, undo() { for (const [i, v] of arr) setCell(i, v[0]); }, redo() { for (const [i, v] of arr) setCell(i, v[1]); } });
+    E.redo.length = 0; syncButtons(); markDirtyUI(); redraw();
+  }
+  function line(x0, y0, x1, y1, fn) { // Bresenham
+    let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (;;) { fn(x0, y0); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+  }
+  function floodFill(tx, ty, e) {
+    const S = E.S, w = S.width, h = S.height; const target = S.grid[ty * w + tx]; if (target === e) return;
+    const stroke = new Map(), stack = [[tx, ty]], seen = new Uint8Array(w * h); let n = 0;
+    while (stack.length && n < 400000) {
+      const [x, y] = stack.pop(); if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = y * w + x; if (seen[i] || S.grid[i] !== target) continue;
+      seen[i] = 1; n++; stroke.set(i, [target, e]); S.grid[i] = e; stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    for (const [i] of stroke) { S.grid[i] = target; } // restore, then apply through setCell so canvases update
+    for (const [i, v] of stroke) setCell(i, v[1]);
+    commitStroke(stroke, 'Fill');
+  }
+
+  // ---------------------------------------------------------------- mouse
+  function evPos(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+  cv.addEventListener('mousedown', (ev) => {
+    if (!E.S) return; cv.focus && cv.focus(); const [sx, sy] = evPos(ev); E.mouse.x = sx; E.mouse.y = sy; E.mouse.in = true;
+    const [wx, wy] = s2w(sx, sy); const tx = Math.floor(wx / 8), ty = Math.floor(wy / 8);
+    if (ev.button === 1 || (ev.button === 0 && E.space)) { E.drag = { type: 'pan', sx: ev.clientX, sy: ev.clientY, l: view.scrollLeft, t: view.scrollTop }; ev.preventDefault(); return; }
+    if (ev.button === 2) { E.drag = { type: 'pan', sx: ev.clientX, sy: ev.clientY, l: view.scrollLeft, t: view.scrollTop }; ev.preventDefault(); return; }
+    if (ev.button !== 0) return;
+    if (ev.altKey && E.S) { pickTile(tx, ty); return; }
+    const t = E.tool;
+    if (E.pasting && E.clip) { stampClip(tx, ty, ev.shiftKey); return; }
+    if (t === 'objects') {
+      const st = hitStart(wx, wy);
+      if (st >= 0) { selectStart(st); const p = starts()[st]; E.drag = { type: 'start', p, ox: p.x, oy: p.y, wx, wy }; return; }
+      const hit = hitObject(wx, wy);
+      if (hit >= 0) { selectObj(hit); const o = E.G.objs[hit]; E.drag = { type: 'obj', i: hit, ox: o.x, oy: o.y, wx, wy, moved: false }; }
+      else { selectObj(-1); }
+    } else if (t === 'pencil' || t === 'eraser') {
+      if (t === 'pencil' && E.brush.tile < 0) { msg('Pick a tile from the Tiles panel first (or Alt+click the map).', true); return; }
+      const e = t === 'eraser' ? 0 : brushEntry(); E.drag = { type: 'paint', stroke: new Map(), e, lx: tx, ly: ty };
+      applyTile(tx, ty, e, E.drag.stroke); redraw();
+    } else if (t === 'rect') { if (E.brush.tile < 0) { msg('Pick a tile first.', true); return; } E.drag = { type: 'rect', tx0: tx, ty0: ty };
+    } else if (t === 'marquee') { E.drag = { type: 'marquee', tx0: tx, ty0: ty };
+    } else if (t === 'fill') { if (E.brush.tile < 0) { msg('Pick a tile first.', true); return; } if (tx >= 0 && ty >= 0 && tx < E.S.width && ty < E.S.height) floodFill(tx, ty, brushEntry()); redraw();
+    } else if (t === 'pick') { pickTile(tx, ty);
+    } else if (t === 'place') { placeObject(wx, wy); }
+  });
+  window.addEventListener('mousemove', (ev) => {
+    if (!E.S) return; const [sx, sy] = evPos(ev); E.mouse.x = sx; E.mouse.y = sy;
+    const r = cv.getBoundingClientRect(); E.mouse.in = ev.clientX >= r.left && ev.clientX < r.right && ev.clientY >= r.top && ev.clientY < r.bottom;
+    const [wx, wy] = s2w(sx, sy); const tx = Math.floor(wx / 8), ty = Math.floor(wy / 8);
+    if (E.mouse.in) {
+      let t = 'Tile (' + tx + ', ' + ty + ')  ·  px (' + Math.floor(wx) + ', ' + Math.floor(wy) + ')'; $('st-pos').textContent = t;
+      if (tx >= 0 && ty >= 0 && tx < E.S.width && ty < E.S.height) { const e = E.S.grid[ty * E.S.width + tx]; $('st-tile').textContent = e ? 'tile ' + (e & 0x3FF) + ' pal ' + (e >> 12) + ((e & 0x400) ? ' H' : '') + ((e & 0x800) ? ' V' : '') + ' · shape ' + shapeOf(e & 0x3FF) : 'empty'; } else $('st-tile').textContent = '';
+    }
+    const d = E.drag; if (!d) { if (E.mouse.in) redraw(); return; }
+    if (d.type === 'pan') { view.scrollLeft = d.l - (ev.clientX - d.sx); view.scrollTop = d.t - (ev.clientY - d.sy); return; }
+    if (d.type === 'paint') { line(d.lx, d.ly, tx, ty, (x, y) => applyTile(x, y, d.e, d.stroke)); d.lx = tx; d.ly = ty; }
+    else if (d.type === 'start') {
+      const [nx, ny] = clampStart(Math.round(d.ox + (wx - d.wx)), Math.round(d.oy + (wy - d.wy)));
+      if (nx !== d.p.x || ny !== d.p.y) { d.p.x = nx; d.p.y = ny; refreshInspector(true); }
+    }
+    else if (d.type === 'obj') {
+      const o = E.G.objs[d.i]; const nx = Math.round(d.ox + (wx - d.wx)), ny = Math.round(d.oy + (wy - d.wy));
+      if (nx !== o.x || ny !== o.y) { d.moved = true; o.x = clamp16(nx); o.y = clamp16(ny); refreshInspector(true); }
+    }
+    redraw();
+  });
+  window.addEventListener('mouseup', (ev) => {
+    const d = E.drag; if (!d) return; E.drag = null;
+    const [wx, wy] = s2w(E.mouse.x, E.mouse.y); const tx = Math.floor(wx / 8), ty = Math.floor(wy / 8);
+    if (d.type === 'paint') commitStroke(d.stroke, E.tool === 'eraser' ? 'Erase' : 'Paint');
+    else if (d.type === 'rect') {
+      const r = rectOf(d.tx0, d.ty0, tx, ty), stroke = new Map(), e = brushEntry();
+      for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) applyTile(x, y, e, stroke);
+      commitStroke(stroke, 'Rectangle');
+    } else if (d.type === 'marquee') {
+      const r = rectOf(d.tx0, d.ty0, tx, ty); const S = E.S;
+      E.region = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(S.width - 1, r.x1), y1: Math.min(S.height - 1, r.y1) };
+      msg('Region ' + (E.region.x1 - E.region.x0 + 1) + '×' + (E.region.y1 - E.region.y0 + 1) + ' selected - Ctrl+C to copy, Delete to clear');
+    } else if (d.type === 'start') {
+      const p = d.p, nx = p.x, ny = p.y; p.x = d.ox; p.y = d.oy; moveStart(p, nx, ny, 'Move player start'); // record as one undo step
+      $('inspector').dataset.i = ''; refreshInspector();
+    } else if (d.type === 'obj' && d.moved) {
+      const o = E.G.objs[d.i], nx = o.x, ny = o.y, ox = d.ox, oy = d.oy, G = E.G, i = d.i;
+      E.undo.push({ label: 'Move object', undo() { G.objs[i].x = ox; G.objs[i].y = oy; G.dirty = true; }, redo() { G.objs[i].x = nx; G.objs[i].y = ny; G.dirty = true; } });
+      E.redo.length = 0; G.dirty = true; syncButtons(); refreshObjList(); refreshInspector();
+    }
+    redraw();
+  });
+  cv.addEventListener('mouseleave', () => { E.mouse.in = false; redraw(); });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (ev) => {
+    if (!E.S) return;
+    if (ev.ctrlKey) { ev.preventDefault(); const [sx, sy] = evPos(ev); const [wx, wy] = s2w(sx, sy); setZoom(E.zoom + (ev.deltaY < 0 ? 1 : -1)); view.scrollLeft = wx * E.zoom - sx; view.scrollTop = wy * E.zoom - sy; }
+  }, { passive: false });
+  const clamp16 = (v) => Math.max(-32768, Math.min(32767, v));
+
+  function pickTile(tx, ty) {
+    const S = E.S; if (tx < 0 || ty < 0 || tx >= S.width || ty >= S.height) return; const e = S.grid[ty * S.width + tx];
+    if (!e) { msg('That cell is empty.'); return; }
+    E.brush.tile = e & 0x3FF; E.brush.fh = !!(e & 0x400); E.brush.fv = !!(e & 0x800); E.brush.bank = e >> 12; $('bank').value = String(E.brush.bank);
+    updateBrushUI(); drawSheet(); if (E.tool === 'pick') setTool('pencil'); msg('Picked tile ' + (e & 0x3FF));
+  }
+
+  // clipboard ---------------------------------------------------------------
+  function copyRegion(cut) {
+    const r = E.region; if (!r) return; const S = E.S; const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1; const data = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = S.grid[(r.y0 + y) * S.width + r.x0 + x];
+    E.clip = { w, h, data }; msg('Copied ' + w + '×' + h + ' tiles');
+    if (cut) clearRegion();
+  }
+  function clearRegion() {
+    const r = E.region; if (!r) return; const stroke = new Map();
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) applyTile(x, y, 0, stroke);
+    commitStroke(stroke, 'Clear region'); redraw();
+  }
+  function stampClip(tx, ty, skipEmpty) {
+    const c = E.clip, stroke = new Map();
+    for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const e = c.data[y * c.w + x]; if (skipEmpty && !e) continue; applyTile(tx + x, ty + y, e, stroke); }
+    commitStroke(stroke, 'Paste'); redraw();
+  }
+
+  // ---------------------------------------------------------------- objects
+  function hitObject(wx, wy) {
+    const objs = E.G.objs; if (!E.show.objs) return -1;
+    for (let i = objs.length - 1; i >= 0; i--) { const b = objBox(objs[i]); const pad = 3 / E.zoom; if (wx >= b.x - pad && wx <= b.x + b.w + pad && wy >= b.y - pad && wy <= b.y + b.h + pad) return i; }
+    return -1;
+  }
+  function selectObj(i) { E.sel = i; E.stSel = -1;refreshObjList(); refreshInspector(); if (i >= 0) showPane('objects'); redraw(); }
+  function stageObjTotal() { let t = 0; for (const r of E.stage.recs) t += E.proj.group(r.rec).objs.length; return t; }
+
+  function placeObject(wx, wy) {
+    if (!E.placeCls) { msg('Choose a class in the Objects tab first.', true); return; }
+    if (stageObjTotal() >= MAX_OBJECTS_PER_STAGE) { msg('Stage is at the 196 object limit.', true); return; }
+    const c = E.cat.get(E.placeCls); const G = E.G;
+    const o = { cls: E.placeCls, x: Math.round(wx), y: Math.round(wy), w2: c.tmpl.w2, w3: c.tmpl.w3, w4: c.tmpl.w4 };
+    const idx = G.objs.length;
+    push({ label: 'Add object', redo() { G.objs.push(o); G.dirty = true; E.sel = G.objs.length - 1; }, undo() { G.objs.pop(); G.dirty = true; E.sel = -1; } });
+    refreshObjList(); refreshInspector(); redraw(); msg('Added ' + clsName(o.cls));
+  }
+  function deleteSel() {
+    if (E.sel < 0) return; const G = E.G, i = E.sel, o = G.objs[i];
+    push({ label: 'Delete object', redo() { G.objs.splice(i, 1); G.dirty = true; E.sel = -1; }, undo() { G.objs.splice(i, 0, o); G.dirty = true; E.sel = i; } });
+    refreshObjList(); refreshInspector(); redraw();
+  }
+  function dupSel() {
+    if (E.sel < 0) return; if (stageObjTotal() >= MAX_OBJECTS_PER_STAGE) { msg('Stage is at the 196 object limit.', true); return; }
+    const G = E.G, src = G.objs[E.sel], o = { ...src, x: clamp16(src.x + 16), y: src.y };
+    push({ label: 'Duplicate object', redo() { G.objs.push(o); G.dirty = true; E.sel = G.objs.length - 1; }, undo() { G.objs.pop(); G.dirty = true; E.sel = -1; } });
+    refreshObjList(); refreshInspector(); redraw();
+  }
+  function nudge(dx, dy) {
+    if (E.sel < 0) return; const G = E.G, i = E.sel, o = G.objs[i], ox = o.x, oy = o.y, nx = clamp16(ox + dx), ny = clamp16(oy + dy);
+    push({ label: 'Nudge', redo() { G.objs[i].x = nx; G.objs[i].y = ny; G.dirty = true; }, undo() { G.objs[i].x = ox; G.objs[i].y = oy; G.dirty = true; } });
+    refreshInspector(true); redraw();
+  }
+  $('btnDel').onclick = deleteSel; $('btnDup').onclick = dupSel;
+  $('btnPlace').onclick = () => { if (!E.placeCls) { msg('Pick an object class in the grid first.', true); return; } setTool('place'); msg('Click on the map to place ' + clsName(E.placeCls)); };
+  $('clsfilter').oninput = () => buildClassGrid();
+  $('objfilter').oninput = () => refreshObjList();
+
+  function refreshObjList() {
+    if (!E.G) return; const list = $('objlist'); list.innerHTML = ''; const f = $('objfilter').value.toLowerCase(); let shown = 0;
+    E.G.objs.forEach((o, i) => {
+      const name = clsName(o.cls); if (f && !(name.toLowerCase().includes(f) || hex(o.cls).toLowerCase().includes(f))) return; shown++;
+      const d = document.createElement('div'); d.className = i === E.sel ? 'sel' : ''; d.innerHTML = '<span>' + i + '</span><span>' + esc(name) + '</span><span class="d">' + o.x + ', ' + o.y + '</span>';
+      d.onclick = () => { selectObj(i); centerOn(o.x, o.y); }; list.appendChild(d);
+    });
+    $('objcount').textContent = E.G.objs.length + ' objs' + (f ? ' · ' + shown + ' shown' : '');
+    if (!E.gridBuilt) buildClassGrid();
+    $('btnDel').disabled = $('btnDup').disabled = E.sel < 0;
+  }
+  function centerOn(x, y) { view.scrollLeft = x * E.zoom - view.clientWidth / 2; view.scrollTop = y * E.zoom - view.clientHeight / 2; }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function refreshInspector(light) {
+    const box = $('inspector');
+    if (E.sel >= 0) E.stSel = -1;
+    const sp = E.stSel >= 0 ? starts()[E.stSel] : null;
+    if (sp) { $('btnDel').disabled = $('btnDup').disabled = true; startInspector(box, sp, light); return; }
+    if (!E.G || E.sel < 0 || !E.G.objs[E.sel]) { box.dataset.i = ''; box.innerHTML = 'Nothing selected. Click an object on the map or in the list.'; box.className = 'hint'; $('btnDel').disabled = $('btnDup').disabled = true; return; }
+    $('btnDel').disabled = $('btnDup').disabled = false; const o = E.G.objs[E.sel]; box.className = '';
+    if (light && box.dataset.i === String(E.sel)) { // just update numbers while dragging
+      box.querySelector('[data-f=x]').value = o.x; box.querySelector('[data-f=y]').value = o.y; return;
+    }
+    box.dataset.i = E.sel;
+    const bank = userBanks[o.cls] !== undefined ? userBanks[o.cls] : -1;
+    box.innerHTML =
+      '<div class="field"><label>Object</label><span>#' + E.sel + ' · <span class="chip">' + hex(o.cls, 8) + '</span></span></div>' +
+      '<div class="field"><label>Name</label><input type="text" data-f="name" value="' + esc(clsName(o.cls)) + '"></div>' +
+      '<div class="field"><label>X</label><input type="number" data-f="x" value="' + o.x + '"></div>' +
+      '<div class="field"><label>Y</label><input type="number" data-f="y" value="' + o.y + '"></div>' +
+      '<div class="field"><label>Word +8</label><input type="text" data-f="w2" value="' + hex(o.w2, 8) + '"></div>' +
+      '<div class="field"><label>Word +C</label><input type="text" data-f="w3" value="' + hex(o.w3, 8) + '"></div>' +
+      '<div class="field"><label>Word +10</label><input type="text" data-f="w4" value="' + hex(o.w4, 8) + '"></div>' +
+      '<div class="field"><label>Sprite pal</label><select data-f="bank"><option value="-1">Auto (shaded)</option>' + Array.from({ length: 16 }, (_, b) => '<option value="' + b + '"' + (b === bank ? ' selected' : '') + '>Object palette ' + b + '</option>').join('') + '</select></div>' +
+      '<div class="hint">Class: ' + (E.cat.get(o.cls) ? 'used ×' + E.cat.get(o.cls).count + ' in the ROM' : 'unknown') + '. Raw words hold class-specific settings (flags, sizes, targets) - edit with care.</div>';
+    box.querySelectorAll('input,select').forEach((el) => el.onchange = () => inspectorChange(el));
+  }
+  function inspectorChange(el) {
+    const f = el.dataset.f, G = E.G, i = E.sel, o = G.objs[i];
+    if (f === 'name') { userNames[o.cls] = el.value; localStorage.setItem('lsia_names', JSON.stringify(userNames)); refreshObjList(); redraw(); buildClassGrid(); return; }
+    if (f === 'bank') { const b = parseInt(el.value, 10); if (b < 0) delete userBanks[o.cls]; else userBanks[o.cls] = b; localStorage.setItem('lsia_banks', JSON.stringify(userBanks)); E.spriteCache.delete(o.cls); E.gridBuilt = false; redraw(); return; }
+    const old = { x: o.x, y: o.y, w2: o.w2, w3: o.w3, w4: o.w4 }; const nw = { ...old };
+    if (f === 'x' || f === 'y') nw[f] = clamp16(parseInt(el.value, 10) || 0); else { const v = parseInt(el.value, 16); if (isNaN(v)) { el.value = hex(old[f], 8); return; } nw[f] = v >>> 0; }
+    push({ label: 'Edit object', redo() { Object.assign(G.objs[i], nw); G.dirty = true; }, undo() { Object.assign(G.objs[i], old); G.dirty = true; } });
+    refreshObjList(); refreshInspector(); redraw();
+  }
+
+  // ---------------------------------------------------------------- class picker + stage browser
+  function buildClassGrid() {
+    const grid = $('clsgrid'); if (!E.cat) return; E.gridBuilt = true; grid.innerHTML = '';
+    const f = $('clsfilter').value.toLowerCase();
+    [...E.cat.values()].sort((a, b) => b.count - a.count).forEach((c) => {
+      const name = clsName(c.cls); if (f && !(name.toLowerCase().includes(f) || hex(c.cls).toLowerCase().includes(f))) return;
+      const d = document.createElement('div'); d.className = 'c' + (c.cls === E.placeCls ? ' sel' : ''); d.title = name + '  (' + hex(c.cls, 8) + ')  used ' + c.count + '× in ' + c.stages.size + ' stage(s)';
+      const s = spriteFor(c.cls);
+      if (s) d.appendChild(s.cv.cloneNode ? copyCanvas(s.cv) : s.cv); else { const q = document.createElement('div'); q.className = 'q'; q.textContent = name; d.appendChild(q); }
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = c.count; d.appendChild(n);
+      d.onclick = () => { E.placeCls = c.cls; for (const x of grid.children) x.classList.remove('sel'); d.classList.add('sel'); setTool('place'); msg('Click the map to place: ' + name); };
+      grid.appendChild(d);
+    });
+  }
+  function copyCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; }
+
+  $('btnBrowse').onclick = async () => {
+    if (!E.proj) { msg('Open a ROM first.', true); return; }
+    showDialog('<h2>Browse stages</h2><div class="hint" style="margin-bottom:8px">Click a stage to open it. Thumbnails show layer 0 (the playable map).</div><div id="stgrid"></div><div style="margin-top:10px"><button onclick="document.getElementById(\'dlg\').style.display=\'none\'">Close</button></div>');
+    $('dlgcard').style.width = 'min(920px, 94vw)';
+    const grid = $('stgrid');
+    for (const s of E.proj.stages) {
+      const r0 = s.recs[0]; if (!r0 || r0.hdr < 0) continue;
+      const cell = document.createElement('div'); cell.className = 's';
+      cell.innerHTML = '<canvas width="170" height="96"></canvas><div>0x' + hex(s.id, 2) + (STAGE_NAMES[s.id] ? ' ' + esc(STAGE_NAMES[s.id]) : '') + '</div><div class="d">…</div>';
+      cell.onclick = () => { $('dlg').style.display = 'none'; $('stagesel').value = s.id; selectStage(s.id); };
+      grid.appendChild(cell);
+    }
+    let i = 0; const cells = [...grid.children]; const list = E.proj.stages.filter((s) => s.recs[0] && s.recs[0].hdr >= 0);
+    const step = () => {
+      const t0 = performance.now();
+      while (i < list.length && performance.now() - t0 < 40) {
+        const s = list[i], cell = cells[i]; i++;
+        try {
+          const S = E.proj.layer(s.recs[0].hdr), pal = E.proj.palette(s), tp = Render.makeTileRenderer(S.L, pal);
+          const full = document.createElement('canvas'); full.width = S.width * 8; full.height = S.height * 8; const fx = full.getContext('2d'); const id = fx.createImageData(full.width, full.height); const d = id.data;
+          for (let ty = 0; ty < S.height; ty++) for (let tx = 0; tx < S.width; tx++) { const e = S.grid[ty * S.width + tx]; if (!e) continue; const px = tp(e); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = (y * 8 + x) * 4; if (!px[q + 3]) continue; const o = ((ty * 8 + y) * full.width + tx * 8 + x) * 4; d[o] = px[q]; d[o + 1] = px[q + 1]; d[o + 2] = px[q + 2]; d[o + 3] = 255; } }
+          fx.putImageData(id, 0, 0);
+          const th = cell.querySelector('canvas'), tx = th.getContext('2d'); const sc = Math.min(170 / full.width, 96 / full.height); const bg = pal ? pal.colors[0] : [60, 80, 120];
+          tx.fillStyle = 'rgb(' + bg.join(',') + ')'; tx.fillRect(0, 0, 170, 96); tx.imageSmoothingEnabled = true; tx.imageSmoothingQuality = 'high';
+          let cur = full; // step-down scaling for quality
+          while (cur.width * 0.5 > full.width * sc && cur.width > 340) { const h = document.createElement('canvas'); h.width = Math.ceil(cur.width / 2); h.height = Math.ceil(cur.height / 2); const hx = h.getContext('2d'); hx.imageSmoothingQuality = 'high'; hx.drawImage(cur, 0, 0, h.width, h.height); cur = h; }
+          tx.drawImage(cur, 0, 0, full.width * sc, full.height * sc);
+          cell.querySelector('.d').textContent = S.width + '×' + S.height + ' tiles · ' + E.proj.group(s.recs[0].rec).objs.length + ' objects';
+        } catch (err) { cell.querySelector('.d').textContent = 'preview failed'; }
+      }
+      if (i < list.length && $('stgrid')) setTimeout(step, 5);
+    };
+    step();
+  };
+  // ---------------------------------------------------------------- info pane
+  function refreshInfoPane() {
+    const s = E.stage, p = E.proj; let h = '<h3 style="margin-top:0">Stage 0x' + hex(s.id, 2) + '</h3>';
+    h += '<div>' + (STAGE_NAMES[s.id] || 'No name known yet') + '</div><div class="hint">Layers: ' + s.recs.length + ' · Objects: ' + stageObjTotal() + ' / 196</div>';
+    h += '<h3>Player start</h3><div class="hint">';
+    const st = starts();
+    if (!st.length) h += p.starts.supported ? 'The game code sets no fixed start point for this stage, so there is nothing to edit.' : 'Start positions cannot be edited in this ROM (the stage-setup code is not the one I know).';
+    st.forEach((q, i) => { h += '<a href="#" data-start="' + i + '">' + (st.length > 1 ? 'Start ' + (i + 1) : 'Start') + '</a>: <span data-startpos="' + i + '">' + q.x + ', ' + q.y + '</span><br>'; });
+    h += '</div>';
+    h += '<h3>Layers</h3><div class="hint">';
+    s.recs.forEach((r, i) => { if (r.hdr < 0) return; const S = p.layer(r.hdr); h += 'L' + i + ': ' + S.width + '×' + S.height + ' tiles, ' + S.L.tileCount + ' tiles in set' + (r.hdr === E.S.hdr ? ' <b>(editing)</b>' : '') + '<br>'; });
+    h += '</div><h3>Notes</h3><div class="hint"><ul style="padding-left:16px;margin:0"><li>Layer 0 is the playable level. Layers 1-3 are scrolling backgrounds.</li><li>Objects are enemies, items, switches, platforms and triggers.</li><li>Collision overlay: coloured cells are solid tiles; the colour is the surface type stored in the level data.</li><li>Map edits are re-compressed. If a map no longer fits where it was it is moved into free space at the end of the ROM.</li></ul></div>';
+    $('infobody').innerHTML = h;
+    $('infobody').querySelectorAll('a[data-start]').forEach((a) => a.onclick = (ev) => { ev.preventDefault(); showStart(+a.dataset.start); });
+  }
+
+  // ---------------------------------------------------------------- UI plumbing
+  function setTool(t) { E.tool = t; E.pasting = false; document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)); cv.style.cursor = t === 'objects' ? 'default' : 'crosshair'; redraw(); }
+  document.querySelectorAll('#tools button').forEach((b) => b.onclick = () => { if (b.dataset.tool === 'place') { showPane('objects'); if (!E.placeCls) msg('Pick an object class below, then click the map.'); } setTool(b.dataset.tool); });
+  function showPane(n) { document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === n)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'pane-' + n)); }
+  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { if (b.dataset.pane === 'info' && E.S) refreshInfoPane(); showPane(b.dataset.pane); });
+  function setZoom(z) { E.zoom = Math.max(1, Math.min(6, z)); sizeSpacer(); redraw(); }
+  $('zoomIn').onclick = () => setZoom(E.zoom + 1); $('zoomOut').onclick = () => setZoom(E.zoom - 1);
+  const tog = (id, key) => { $(id).onclick = () => { E.show[key] = !E.show[key]; $(id).classList.toggle('on', E.show[key]); if (key === 'col' && E.S) drawSheet(); redraw(); }; };
+  tog('tgObjs', 'objs'); tog('tgCol', 'col'); tog('tgGrid', 'grid'); tog('tgScreen', 'screen'); tog('tgSprites', 'sprites'); tog('tgLabels', 'labels');
+  $('btnUndo').onclick = undo; $('btnRedo').onclick = redo;
+
+  window.addEventListener('keydown', (ev) => {
+    if ($('dlg').style.display === 'flex') return; // a dialog (e.g. the tile editor) has its own keys
+    const tag = (ev.target.tagName || '').toLowerCase(); const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
+    if (ev.code === 'Space' && !typing) { E.space = true; cv.style.cursor = 'grab'; if (E.S) ev.preventDefault(); return; }
+    if (typing) return;
+    const k = ev.key.toLowerCase(), ctrl = ev.ctrlKey || ev.metaKey;
+    if (ctrl && k === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+    if (ctrl && k === 'y') { ev.preventDefault(); redo(); return; }
+    if (ctrl && k === 'c') { ev.preventDefault(); copyRegion(false); return; }
+    if (ctrl && k === 'x') { ev.preventDefault(); copyRegion(true); return; }
+    if (ctrl && k === 'v') { ev.preventDefault(); if (E.clip) { E.pasting = true; E.tool = 'paste'; document.querySelectorAll('#tools button').forEach((b) => b.classList.remove('on')); cv.style.cursor = 'copy'; msg('Click to stamp the copied tiles. Shift = skip empty tiles. Esc to stop.'); redraw(); } return; }
+    if (ctrl && k === 'd') { ev.preventDefault(); dupSel(); return; }
+    if (ctrl && k === 's') { ev.preventDefault(); if (E.proj) saveRom(); return; }
+    if (ev.key === 'Escape') { E.pasting = false; E.region = null; setTool(E.tool === 'paste' ? 'objects' : E.tool); return; }
+    if (ev.key === 'Delete' || ev.key === 'Backspace') { if (E.tool === 'marquee' && E.region) clearRegion(); else deleteSel(); return; }
+    if (ev.key.startsWith('Arrow') && E.stSel >= 0 && startsShown()) {
+      ev.preventDefault(); const d = ev.shiftKey ? 8 : 1, p = starts()[E.stSel];
+      const [nx, ny] = clampStart(p.x + (ev.key === 'ArrowLeft' ? -d : ev.key === 'ArrowRight' ? d : 0), p.y + (ev.key === 'ArrowUp' ? -d : ev.key === 'ArrowDown' ? d : 0));
+      moveStart(p, nx, ny, 'Nudge player start'); refreshInspector(true); redraw(); return;
+    }
+    if (ev.key.startsWith('Arrow') && E.sel >= 0) { ev.preventDefault(); const d = ev.shiftKey ? 8 : 1; nudge(ev.key === 'ArrowLeft' ? -d : ev.key === 'ArrowRight' ? d : 0, ev.key === 'ArrowUp' ? -d : ev.key === 'ArrowDown' ? d : 0); return; }
+    if (ctrl) return;
+    if (k === 't') { openTileEditor(); return; }
+    if (k === 'u') { toggleUsed(); return; }
+    const map = { v: 'objects', b: 'pencil', e: 'eraser', r: 'rect', g: 'fill', i: 'pick', m: 'marquee', o: 'place' };
+    if (map[k]) { if (map[k] === 'place') showPane('objects'); setTool(map[k]); return; }
+    if (k === '+' || k === '=') setZoom(E.zoom + 1); if (k === '-') setZoom(E.zoom - 1);
+    if (k === 'h') { E.brush.fh = !E.brush.fh; updateBrushUI(); } if (k === 'j') { E.brush.fv = !E.brush.fv; updateBrushUI(); }
+  });
+  window.addEventListener('keyup', (ev) => { if (ev.code === 'Space') { E.space = false; setTool(E.tool === 'paste' ? 'objects' : E.tool); } });
+  window.addEventListener('beforeunload', (ev) => { if (E.undo.length) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  // ---------------------------------------------------------------- save
+  function updateFree() { if (E.proj) $('st-free').textContent = 'Free ROM space: ' + E.proj.freeBytes.toLocaleString() + ' bytes'; }
+  $('btnSave').onclick = saveRom;
+  function saveRom() {
+    try {
+      if (!E.proj.hasEdits()) { if (!confirm('No changes were made. Save an unmodified copy anyway?')) return; }
+      const res = E.proj.exportRom();
+      const base = E.proj.name.replace(/\.gba$/i, '');
+      const name = (/\+ Level edits( \d+)?$/.test(base) ? base.replace(/(\+ Level edits)( \d+)?$/, (m, a, b) => a + ' ' + ((parseInt(b || '1', 10)) + 1)) : base + ' + Level edits') + '.gba';
+      const blob = new Blob([res.bytes], { type: 'application/octet-stream' }); const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      showDialog('<h2>ROM saved</h2><p>Saved as <b>' + esc(name) + '</b> in your Downloads folder.</p><pre>' + esc(res.report.join('\n')) + '</pre><p class="hint">Your original file was not modified. To test a stage directly, run in PowerShell:<br><code>.\\Tools\\play_stage.ps1 -Rom "&lt;saved ROM&gt;" -Stage 0x'+hex(E.stage.id,2)+'</code><br>Objects that you place <i>inside</i> the first screen of a stage may not appear until you scroll away and back (the game only spawns objects as they scroll into view).</p><button class="primary" onclick="document.getElementById(\'dlg\').style.display=\'none\'">OK</button>');
+      msg('Saved ' + name);
+    } catch (err) { console.error(err); showDialog('<h2>Could not save</h2><p>' + esc(err.message) + '</p><button class="primary" onclick="document.getElementById(\'dlg\').style.display=\'none\'">OK</button>'); }
+  }
+  function showDialog(html) { $('dlgcard').style.width = ''; $('dlg').dataset.modal = ''; $('dlgcard').innerHTML = html; $('dlg').style.display = 'flex'; }
+  // the tile editor is modal: clicking outside must not throw away its work
+  $('dlg').onclick = (e) => { if (e.target === $('dlg') && !$('dlg').dataset.modal) $('dlg').style.display = 'none'; };
+  $('btnHelp').onclick = () => showDialog(`<h2>How to use the editor</h2>
+    <ol>
+      <li><b>Open ROM…</b> and pick your Lady Sia .gba (any version). Then choose a <b>Stage</b> on the left.</li>
+      <li><b>Layers:</b> L0 is the playable level; L1-L3 are scrolling backgrounds. Pick one to view/edit it.</li>
+      <li><b>Paint:</b> choose a tile in the <b>Tiles</b> tab (or Alt+click a tile in the map to copy it), then use Pencil (B), Rectangle (R), Fill (G) or Eraser (E). H / J flips the brush.</li>
+      <li><b>Tile editor:</b> select a tile (Tiles tab) and press <b>T</b>, click <b>Edit tile…</b>, or double-click it. Paint its pixels with the level's palette colours, flip/rotate/shift it, copy collision from another tile, step through tiles with [ and ]. <b>Next unused</b> finds a free tile you can turn into a new one. <b>Apply</b> adds it to Undo; Save ROM… writes it.</li>
+      <li><b>Highlight used tiles</b> (<b>U</b>) dims the tiles this layer's map never uses and outlines the ones it does.</li>
+      <li><b>Copy/paste:</b> Select tool (M) → drag a region → Ctrl+C → Ctrl+V → click to stamp (Shift skips empty tiles).</li>
+      <li><b>Objects</b> (enemies, pickups, switches…): Objects tool (V). Click to select, drag to move, arrow keys nudge (Shift = 8 px), Delete removes, Ctrl+D duplicates. The <b>Objects</b> tab lists everything and lets you add more.</li>
+      <li><b>Player start:</b> the green <b>START</b> marker on layer 0. Drag it with the Objects tool, use the arrow keys, or type X/Y. The <b>Player start</b> button on the left jumps to it. The dashed box is the first screen.</li>
+      <li><b>Collision</b> view shows which tiles are solid. Tile type/solidity is a property of the tile itself, so paint with tiles that already behave the way you want.</li>
+      <li><b>Save ROM…</b> writes a new .gba (named “… + Level edits”). The original ROM is never modified.</li>
+    </ol>
+    <p class="hint">Tip: hold Space and drag (or right-/middle-drag) to pan. Ctrl+wheel zooms.</p>
+    <button class="primary" onclick="document.getElementById('dlg').style.display='none'">Got it</button>`);
+
+  // expose for debugging/tests
+  window.E = E; window.__editor = { selectStage, selectLayer, loadFile, setCell, brushEntry, saveRom, showStart, undo, redo, openTileEditor, toggleUsed, refreshTiles };
+  setTool('objects'); resizeCanvas(); syncButtons();
+  window.__bootOk = true; $('bootmsg').style.display = 'none'; // script started fine: hide the "script has not started" note
+})();
+
+</script>
+</body>
+</html>
