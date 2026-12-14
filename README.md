@@ -1,6 +1,6 @@
 # LadySiaRomhack
 
-Romhack of the GBA game Lady Sia
+Romhack of the GBA game Lady Sia.  AI disclosure: Claude did all the work except for writing this readme.
 
 For details about the changes made, see https://aloneinthedank.neocities.org/ladysia#romhack
 
