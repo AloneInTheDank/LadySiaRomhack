@@ -6,5 +6,5 @@ For details about the changes made, see https://aloneinthedank.neocities.org/lad
 
 To apply this romhack use a tool like https://git.disroot.org/Sir_Walrus/Flips or RomHacking.net's online patcher: https://www.romhacking.net/patch/
 
-Download the BPS patch file from this repo and apply it to an unmodified Lady Sia ROM.
+Download the BPS patch file from this repo and apply it to an unmodified Lady Sia ROM (CRC32 139e95bd)
 
